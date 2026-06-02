@@ -1,6 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Adapted from MiCode Spinel on 2026-12-21 for Mist's touch mode IDs. */
 #ifndef __XIAOMI_TOUCH_TYPE_COMMON_H__
 #define __XIAOMI_TOUCH_TYPE_COMMON_H__
+
 #include <linux/types.h>
+
 #define CMD_DATA_BUF_SIZE	128
 #define THP_CMD_BASE		1000
 #define THP_IC_CMD_BASE		3000
@@ -14,12 +18,14 @@ typedef uint8_t u8;
 typedef char s8;
 typedef int32_t s32;
 */
+
 enum suspend_state {
 	XIAOMI_TOUCH_RESUME = 0,
 	XIAOMI_TOUCH_SUSPEND,
 	XIAOMI_TOUCH_LP1,
 	XIAOMI_TOUCH_LP2,
 };
+
 enum THP_IC_MODE_TYPE {
 	SET_IDLE_THD						= THP_IC_CMD_BASE + 1,
 	SET_IDLE_RATE						= THP_IC_CMD_BASE + 2,
@@ -69,6 +75,7 @@ enum THP_IC_MODE_TYPE {
 	SET_CRC_EN							= THP_IC_CMD_BASE + 46,
 	SET_TOUCH_IC_INFO					= THP_IC_CMD_BASE + 50,
 };
+
 enum ioctl_cmd {
 	COMMON_DATA_CMD = 0,
 	HARDWARE_PARAM_CMD,
@@ -77,6 +84,7 @@ enum ioctl_cmd {
 	GET_FRAME_DATA_INDEX,
 	RAW_DATA_INDEX,
 };
+
 enum common_data_cmd {
 	SET_CUR_VALUE = 0,
 	GET_CUR_VALUE,
@@ -92,6 +100,7 @@ enum common_data_cmd {
 	SET_CMD_FOR_DRIVER,
 	GET_DUMP_PARAM
 };
+
 enum common_data_mode {
 	Touch_Game_Mode					= 0,
 	Touch_Active_MODE				= 1,
@@ -222,6 +231,7 @@ enum common_data_mode {
 	Touch_GAMETURBOTOOL_PACKAGE		= Touch_GAMETURBOTOOL_BASE + 100,
 	Touch_GAMETURBOTOOL_NUM,
 };
+
 typedef struct common_data {
 	s8 touch_id;
 	u8 cmd;
@@ -229,6 +239,7 @@ typedef struct common_data {
 	u16 data_len;
 	s32 data_buf[CMD_DATA_BUF_SIZE];
 } common_data_t;
+
 typedef struct hardware_param {
 	u16 x_resolution;
 	u16 y_resolution;
@@ -244,4 +255,5 @@ typedef struct hardware_param {
 	char driver_version[64];
 	char fw_version[64];
 } hardware_param_t;
+
 #endif
