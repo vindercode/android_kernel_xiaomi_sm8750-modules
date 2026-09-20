@@ -373,7 +373,7 @@ static int cam_csiphy_get_settle_count(
 	do_div(intermediate_var, 200000000);
 	*settle_cnt = intermediate_var;
 
-	if (*settle_cnt == 0) {
+	if (*settle_cnt == 0 && csiphy_dev->hw_version != CSIPHY_VERSION_V123) {
 		if (csiphy_dev->csiphy_info[index].csiphy_3phase) {
 			CAM_DBG(CAM_CSIPHY,
 				"PHY:%d cphy:%d, timer_clk_rate:%lld, t3_prepare:%u, t3_preamble:%u",
@@ -586,7 +586,7 @@ int cam_csiphy_release_from_reset_state(struct csiphy_device *csiphy_dev,
 }
 
 static int __csiphy_prgm_common_data(uint32_t phy_idx, struct csiphy_reg_t *csiphy_common_reg,
-	uint32_t size, bool reset)
+	uint32_t size, bool reset, bool defaults_only)
 {
 	int i = 0;
 	void __iomem *csiphybase = NULL;
@@ -604,6 +604,9 @@ static int __csiphy_prgm_common_data(uint32_t phy_idx, struct csiphy_reg_t *csip
 		size, is_3phase, (reset ? "true" : "false"));
 
 	for (i = 0; i < size; i++) {
+		if (defaults_only && csiphy_common_reg[i].csiphy_param_type != CSIPHY_DEFAULT_PARAMS)
+			continue;
+
 		switch (csiphy_common_reg[i].csiphy_param_type) {
 		case CSIPHY_DEFAULT_PARAMS:
 			cam_io_w_mb(reset ? 0x00 : csiphy_common_reg[i].reg_data,
@@ -781,10 +784,11 @@ static void cam_csiphy_program_common_registers(
 		CAM_DBG(CAM_CSIPHY, "Is reset required: %d", reset);
 
 		for (csiphy_idx = 0; csiphy_idx < MAX_CSIPHY; csiphy_idx++)
-			__csiphy_prgm_common_data(csiphy_idx, csiphy_common_reg, size, reset);
+			__csiphy_prgm_common_data(csiphy_idx, csiphy_common_reg, size, reset,
+				csiphy_dev->hw_version == CSIPHY_VERSION_V123);
 	} else {
 		__csiphy_prgm_common_data(csiphy_dev->soc_info.index,
-			csiphy_common_reg, size, reset);
+			csiphy_common_reg, size, reset, false);
 	}
 }
 
@@ -1602,6 +1606,25 @@ static int cam_csiphy_cphy_data_rate_config(struct csiphy_device *csiphy_device,
 			return -EINVAL;
 		}
 
+		if (csiphy_device->hw_version == CSIPHY_VERSION_V123) {
+			struct cam_csiphy_param *param = &csiphy_device->csiphy_info[idx];
+			uint16_t assign = param->lane_assign;
+
+			for (i = 0; i < param->lane_cnt; i++, assign >>= 4) {
+				uint32_t lane = assign & 0xf;
+
+				if (lane >= num_reg_entries)
+					return -EINVAL;
+				cam_io_w_mb(config_params[lane].reg_data,
+					csiphybase + config_params[lane].reg_addr);
+				delay = config_params[lane].delay;
+				if (delay)
+					usleep_range(delay, delay + 5);
+			}
+			csiphy_device->curr_data_rate_idx = data_rate_idx;
+			break;
+		}
+
 		for (i = 0; i < num_reg_entries; i++) {
 			reg_addr = config_params[i].reg_addr;
 			reg_data = config_params[i].reg_data;
@@ -2049,6 +2072,10 @@ static int cam_csiphy_update_lane_selection(struct csiphy_device *csiphy, int in
 	void __iomem *base_address;
 	int32_t lane_reg_addr;
 	int32_t delay;
+
+	/* V1.2.3 programs the phase mask in the common table, not a lane RMW. */
+	if (csiphy->hw_version == CSIPHY_VERSION_V123)
+		return 0;
 
 	base_address = csiphy->soc_info.reg_map[0].mem_base;
 	lane_reg_addr = csiphy->ctrl_reg->csiphy_lane_config_reg->reg_addr;
@@ -2530,7 +2557,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 	csiphy_reg = csiphy_dev->ctrl_reg->csiphy_reg;
 	status_reg_ptr = csiphy_reg->status_reg_params;
 
-	if (!status_reg_ptr) {
+	if (!status_reg_ptr && csiphy_dev->hw_version != CSIPHY_VERSION_V123) {
 		CAM_ERR(CAM_CSIPHY, "CSIPHY %d status reg is NULL: %s",
 			soc_info->index, CAM_IS_NULL_TO_STR(status_reg_ptr));
 		return -EINVAL;
@@ -3111,7 +3138,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			goto cpas_stop;
 		}
 
-		if (cam_common_read_poll_timeout(csiphybase +
+		if (status_reg_ptr && cam_common_read_poll_timeout(csiphybase +
 			status_reg_ptr->refgen_status_offset,
 			CSIPHY_POLL_DELAY_US, CSIPHY_POLL_TIMEOUT_US,
 			CSPIHY_REFGEN_STATUS_BIT, CSPIHY_REFGEN_STATUS_BIT, &refgen_status)) {
@@ -3132,6 +3159,10 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			mutex_lock(&active_csiphy_cnt_mutex);
 			active_csiphy_hw_cnt++;
 			mutex_unlock(&active_csiphy_cnt_mutex);
+			/* Only defaults are shared. Set the selected PHY's D/CPHY mode. */
+			if (csiphy_dev->hw_version == CSIPHY_VERSION_V123)
+				cam_csiphy_program_common_registers(csiphy_dev, false,
+					CAM_CSIPHY_PRGM_INDVDL);
 		} else {
 			cam_csiphy_program_common_registers(csiphy_dev, false,
 				CAM_CSIPHY_PRGM_INDVDL);
@@ -3149,7 +3180,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 
 		cam_csiphy_release_from_reset_state(csiphy_dev, csiphybase, offset);
 
-		if (g_phy_data[soc_info->index].is_3phase) {
+		if (status_reg_ptr && g_phy_data[soc_info->index].is_3phase) {
 			for (i = 0; i < CAM_CSIPHY_MAX_CPHY_LANES; i++) {
 				if (status_reg_ptr->cphy_lane_status[i]) {
 					cphy_trio_status = cam_io_r_mb(csiphybase +
