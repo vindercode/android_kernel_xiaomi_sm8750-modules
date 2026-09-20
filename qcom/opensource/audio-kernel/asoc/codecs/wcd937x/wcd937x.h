@@ -49,6 +49,10 @@ static int wcd937x_swr_master_ch_map[] = {
 };
 
 #ifdef CONFIG_SND_SOC_WCD937X
+#ifdef CONFIG_MACH_XIAOMI_MIST
+int wcd937x_codec_get_dev_num(struct snd_soc_component *component);
+int wcd937x_get_codec_variant(struct snd_soc_component *component);
+#endif
 extern int wcd937x_info_create_codec_entry(struct snd_info_entry *codec_root,
 				    struct snd_soc_component *component);
 
