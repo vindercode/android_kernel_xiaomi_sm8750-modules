@@ -375,6 +375,25 @@ int wsa881x_codec_info_create_codec_entry(struct snd_info_entry *codec_root,
 }
 EXPORT_SYMBOL(wsa881x_codec_info_create_codec_entry);
 
+#ifdef CONFIG_MACH_XIAOMI_MIST
+int wsa881x_codec_get_dev_num(struct snd_soc_component *component)
+{
+	struct wsa881x_priv *wsa881x;
+
+	if (!component)
+		return -EINVAL;
+
+	wsa881x = snd_soc_component_get_drvdata(component);
+	if (!wsa881x) {
+		pr_err("%s: wsa881x component is NULL\n", __func__);
+		return -EINVAL;
+	}
+
+	return wsa881x->swr_slave->dev_num;
+}
+EXPORT_SYMBOL(wsa881x_codec_get_dev_num);
+#endif
+
 static bool is_swr_slv_reg_readable(int reg)
 {
 	bool ret = true;

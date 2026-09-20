@@ -13,6 +13,9 @@
 #define WSA881X_MAX_SWR_PORTS   4
 
 #if IS_ENABLED(CONFIG_SND_SOC_WSA881X)
+#ifdef CONFIG_MACH_XIAOMI_MIST
+int wsa881x_codec_get_dev_num(struct snd_soc_component *component);
+#endif
 extern int wsa881x_set_channel_map(struct snd_soc_component *component,
 				   u8 *port, u8 num_port, unsigned int *ch_mask,
 				   unsigned int *ch_rate, u8 *port_type);
