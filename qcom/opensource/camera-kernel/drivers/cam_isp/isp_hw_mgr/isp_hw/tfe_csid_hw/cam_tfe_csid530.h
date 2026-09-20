@@ -221,6 +221,8 @@ static struct cam_tfe_csid_common_reg_offset
 	.rdi_irq_mask_all                             = 0x3FFFF,
 	.top_tfe2_pix_pipe_fuse_reg                   = 0xFE4,
 	.top_tfe2_fuse_reg                            = 0xFE8,
+	.tfe_pix_fuse_en                              = true,
+	.disable_pix_tfe_idx                          = 2,
 	.format_measure_support                       = false,
 };
 
