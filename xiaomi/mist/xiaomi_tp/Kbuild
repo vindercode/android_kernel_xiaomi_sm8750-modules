@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += xiaomi_tp.o
+xiaomi_tp-y := xiaomi_touch_core.o xiaomi_touch_knock_data.o
+ccflags-y += -DCONFIG_MIEV=1
