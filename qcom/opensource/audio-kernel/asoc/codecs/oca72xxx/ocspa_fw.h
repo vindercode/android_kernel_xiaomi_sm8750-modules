@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Copyright (c) 2021 OCS Technology CO., LTD
+ */
+
 #ifndef __OCA72XXX_ACF_BIN_H__
 #define __OCA72XXX_ACF_BIN_H__
 
