@@ -376,6 +376,9 @@ int wsa881x_codec_info_create_codec_entry(struct snd_info_entry *codec_root,
 EXPORT_SYMBOL(wsa881x_codec_info_create_codec_entry);
 
 #ifdef CONFIG_MACH_XIAOMI_MIST
+/*
+ * Copyright (c) 2022, 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ */
 int wsa881x_codec_get_dev_num(struct snd_soc_component *component)
 {
 	struct wsa881x_priv *wsa881x;

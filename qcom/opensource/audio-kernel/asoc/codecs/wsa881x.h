@@ -14,6 +14,9 @@
 
 #if IS_ENABLED(CONFIG_SND_SOC_WSA881X)
 #ifdef CONFIG_MACH_XIAOMI_MIST
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ */
 int wsa881x_codec_get_dev_num(struct snd_soc_component *component);
 #endif
 extern int wsa881x_set_channel_map(struct snd_soc_component *component,
