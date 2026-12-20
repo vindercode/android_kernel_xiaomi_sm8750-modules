@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += qts.o focaltech_fts.o goodix_ts.o
+
+ccflags-y += -DTOUCH_DLKM_ENABLE -DCONFIG_MSM_TOUCH -DCONFIG_QTS_ENABLE
+ccflags-y += -DCONFIG_TOUCH_FOCALTECH -DFTS_I2C_ONLY
+ccflags-y += -DCONFIG_TOUCHSCREEN_GOODIX_BRL
+
+qts-y := qts/qts_core.o
+
+focaltech_fts-y := focaltech_touch/focaltech_core.o \
+	focaltech_touch/focaltech_esdcheck.o \
+	focaltech_touch/focaltech_ex_fun.o \
+	focaltech_touch/focaltech_ex_mode.o \
+	focaltech_touch/focaltech_flash/focaltech_upgrade_ft3518.o \
+	focaltech_touch/focaltech_flash.o \
+	focaltech_touch/focaltech_gesture.o \
+	focaltech_touch/focaltech_i2c.o \
+	focaltech_touch/focaltech_point_report_check.o
+
+goodix_ts-y := goodix_berlin_driver/goodix_brl_fwupdate.o \
+	goodix_berlin_driver/goodix_brl_hw.o \
+	goodix_berlin_driver/goodix_brl_i2c.o \
+	goodix_berlin_driver/goodix_brl_spi.o \
+	goodix_berlin_driver/goodix_cfg_bin.o \
+	goodix_berlin_driver/goodix_ts_core.o \
+	goodix_berlin_driver/goodix_ts_gesture.o \
+	goodix_berlin_driver/goodix_ts_inspect.o \
+	goodix_berlin_driver/goodix_ts_tools.o \
+	goodix_berlin_driver/goodix_ts_utils.o
