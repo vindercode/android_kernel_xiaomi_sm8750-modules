@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Copyright (c) 2021 OCS Technology CO., LTD
+ * Adapted for Mist on 2026-12-21 to select one product per chip ID.
+ */
+
 #ifndef __OCA72XXX_DEVICE_H__
 #define __OCA72XXX_DEVICE_H__
 #include <linux/version.h>
@@ -8,7 +14,6 @@
 
 #define OCA72XXX_PID_09_PRODUCT_MAX	(1)
 #define OCA72XXX_PID_11_PROFUCT_MAX	(1)
-
 #define OCA_PRODUCT_NAME_LEN		(8)
 
 #define OCA_GPIO_HIGHT_LEVEL		(1)
