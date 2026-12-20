@@ -1,13 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Copyright (c) 2021 OCS Technology CO., LTD
+ */
+
 #ifndef __OCA72XXX_PID_11_REG_H__
 #define __OCA72XXX_PID_11_REG_H__
 
 /* registers list */
-#define OCA72XXX_PID_11_REG00		(0x00)
+#define OCA72XXX_PID_11_REG00			(0x00)
 #define OCA72XXX_PID_11_REG01		(0x01)
 #define OCA72XXX_PID_11_REG02		(0x02)
 #define OCA72XXX_PID_11_REG03		(0x03)
-#define OCA72XXX_PID_11_REG04		(0x04)
-#define OCA72XXX_PID_11_REG05		(0x05)
+#define OCA72XXX_PID_11_REG04			(0x04)
+#define OCA72XXX_PID_11_REG05			(0x05)
 #define OCA72XXX_PID_11_REG06		(0x06)
 #define OCA72XXX_PID_11_REG07		(0x07)
 #define OCA72XXX_PID_11_REG08		(0x08)
@@ -46,4 +51,4 @@ const unsigned char oca72xxx_pid_11_reg_access[OCA72XXX_PID_11_REG_MAX] = {
 	[OCA72XXX_PID_11_REG0B]	= (REG_RD_ACCESS | REG_WR_ACCESS),
 };
 
-#endif  /* #ifndef  __OCA72XXX_PID_11_REG_H__ */
+#endif /* __OCA72XXX_PID_11_REG_H__ */
