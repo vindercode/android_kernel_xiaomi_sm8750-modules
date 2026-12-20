@@ -72,7 +72,7 @@ struct mist_fts {
 	unsigned int slots, xmax, ymax;
 	int irq, proximity_state;
 	bool panel_off, sleeping, gestures, pm_suspended, wake_armed, pm_pending;
-	bool proximity, palm, charging, fod_down;
+	bool proximity, proximity_active, palm, charging, fod_down;
 	int doubletap, aod, fod, nonui;
 	char info[64];
 	/* spi_sync() requires DMA-safe buffers, even for a one-byte read. */
@@ -229,23 +229,25 @@ static void fts_wake_event(struct mist_fts *ts, const u8 *fod)
 	input_sync(ts->input);
 }
 
-static void fts_report_sensors(struct mist_fts *ts, u8 status)
+static void fts_report_proximity(struct mist_fts *ts, u8 status)
 {
-	u8 value;
+	int state;
 
 	/* The first report byte is also the proximity status register. */
-	if (ts->proximity && !(status & 15) && status <= 0x30) {
-		int state = status >> 4;
-
-		if ((state == 1 || state == 2) && touch_factory_enable())
-			state = 3;
-		if (state != ts->proximity_state) {
-			update_lct_tp_proximity_data(state);
-			ts->proximity_state = state;
-		}
+	if (!ts->proximity || (status & 15) || status > 0x30)
+		return;
+	state = status >> 4;
+	if ((state == 1 || state == 2) && touch_factory_enable())
+		state = 3;
+	if (state != ts->proximity_state) {
+		update_lct_tp_proximity_data(state);
+		ts->proximity_state = state;
 	}
-	if (ts->palm && !fts_read(ts, FTS_PALM_STATE, &value, 1) && value <= 1)
-		update_palm_sensor_value(value);
+}
+
+static bool fts_wake_on_irq(struct mist_fts *ts)
+{
+	return !ts->sleeping && (ts->gestures || (ts->panel_off && ts->proximity));
 }
 
 static irqreturn_t fts_irq(int irq, void *priv)
@@ -253,13 +255,14 @@ static irqreturn_t fts_irq(int irq, void *priv)
 	struct mist_fts *ts = priv;
 	struct fts_contact points[FTS_SLOTS];
 	u8 report[FTS_REPORT_LEN], fod[9] = {};
+	u8 status;
 	int active, i, ret;
 	bool press;
 
 	mutex_lock(&fts_lock);
 	if (primary != ts || ts->sleeping)
 		goto done;
-	if (ts->gestures)
+	if (fts_wake_on_irq(ts))
 		pm_wakeup_event(&ts->spi->dev, 500);
 	if (ts->pm_suspended) {
 		/* IRQ delivery can precede the SPI controller's resume. */
@@ -269,6 +272,13 @@ static irqreturn_t fts_irq(int irq, void *priv)
 		mutex_lock(&fts_lock);
 		if (primary != ts || ts->pm_suspended || ts->sleeping)
 			goto done;
+	}
+	if (ts->panel_off && ts->proximity) {
+		ret = fts_read(ts, FTS_DATA, &status, 1);
+		if (ret)
+			goto error;
+		fts_report_proximity(ts, status);
+		goto done;
 	}
 	ret = fts_read(ts, FTS_DATA, report, sizeof(report));
 	if (ret)
@@ -285,7 +295,9 @@ static irqreturn_t fts_irq(int irq, void *priv)
 		mod_delayed_work(system_wq, &ts->panel_work, msecs_to_jiffies(50));
 		goto done;
 	}
-	fts_report_sensors(ts, report[0]);
+	fts_report_proximity(ts, report[0]);
+	if (ts->palm && !fts_read(ts, FTS_PALM_STATE, &status, 1) && status <= 1)
+		update_palm_sensor_value(status);
 	active = fts_decode(report, sizeof(report), points, ts->slots, ts->xmax, ts->ymax);
 	if (active == -ENODATA)
 		goto done;
@@ -309,13 +321,22 @@ done:
 	return IRQ_HANDLED;
 }
 
+static int fts_write_proximity(struct mist_fts *ts)
+{
+	int ret = fts_write(ts, FTS_PROXIMITY, ts->proximity);
+
+	if (!ret)
+		ts->proximity_active = ts->proximity;
+	return ret;
+}
+
 static int fts_restore(struct mist_fts *ts)
 {
 	int ret;
 
 	ret = fts_write(ts, FTS_CHARGER, ts->charging);
 	if (!ret)
-		ret = fts_write(ts, FTS_PROXIMITY, ts->proximity);
+		ret = fts_write_proximity(ts);
 	if (!ret)
 		ret = fts_write(ts, FTS_PALM, ts->palm ? 5 : 0);
 	return ret;
@@ -365,10 +386,11 @@ static int fts_apply_panel(struct mist_fts *ts)
 	}
 	if (ts->panel_off && (ts->doubletap || ts->aod))
 		mask |= FTS_WAKE_TAP;
-	if (ts->sleeping && ts->panel_off && !mask)
+	if (ts->sleeping && ts->panel_off && !mask && !ts->proximity)
 		return 0;
 
-	if (ts->sleeping || (ts->gestures && (!ts->panel_off || !mask))) {
+	if (ts->sleeping ||
+	    (ts->gestures && (!ts->panel_off || !mask || ts->proximity))) {
 		/* FT3610 pre-reset command. Reset even if the sleeping IC is silent. */
 		if (fts_write(ts, FTS_PRE_RESET, 1))
 			dev_dbg(&ts->spi->dev, "pre-reset command failed\n");
@@ -384,6 +406,7 @@ static int fts_apply_panel(struct mist_fts *ts)
 			enable_irq(ts->irq);
 		ts->sleeping = false;
 		ts->gestures = false;
+		ts->proximity_active = false;
 	}
 	if (!ts->panel_off) {
 		ret = fts_restore(ts);
@@ -391,12 +414,20 @@ static int fts_apply_panel(struct mist_fts *ts)
 	}
 
 	fts_release(ts);
+	if (ts->proximity_active != ts->proximity) {
+		ret = fts_write_proximity(ts);
+		if (ret)
+			return ret;
+	}
 	if (ts->palm) {
 		update_palm_sensor_value(0);
 		ret = fts_write(ts, FTS_PALM, 0);
 		if (ret)
 			return ret;
 	}
+	/* Keep scanning for Far while proximity has blanked the display. */
+	if (ts->proximity)
+		return 0;
 	if (mask) {
 		ret = fts_enable_gestures(ts, mask);
 		if (!ret)
@@ -523,21 +554,31 @@ static int fts_usb_changed(struct notifier_block *nb, unsigned long event, void 
 static int fts_proximity(bool enabled)
 {
 	struct mist_fts *ts;
+	bool previous;
 	int ret = -ENODEV;
 
 	mutex_lock(&fts_lock);
 	ts = primary;
-	if (ts) {
-		ret = ts->panel_off || ts->sleeping || ts->gestures || ts->pm_suspended ? 0 :
-			fts_write(ts, FTS_PROXIMITY, enabled);
-		if (!ret) {
-			ts->proximity = enabled;
-			ts->proximity_state = -1;
-			set_lct_tp_proximity_switch_status(enabled);
-			if (!enabled)
-				update_lct_tp_proximity_data(0);
-		}
+	if (!ts)
+		goto out;
+
+	previous = ts->proximity;
+	ts->proximity = enabled;
+	if (ts->panel_off || ts->sleeping || ts->gestures || ts->pm_suspended)
+		ret = fts_apply_panel(ts);
+	else
+		ret = fts_write_proximity(ts);
+	if (ret) {
+		ts->proximity = previous;
+		ts->retries = 0;
+		mod_delayed_work(system_wq, &ts->panel_work, msecs_to_jiffies(100));
+		goto out;
 	}
+	ts->proximity_state = -1;
+	set_lct_tp_proximity_switch_status(enabled);
+	if (!enabled)
+		update_lct_tp_proximity_data(0);
+out:
 	mutex_unlock(&fts_lock);
 	return ret;
 }
@@ -813,7 +854,7 @@ static int fts_suspend(struct device *dev)
 	int ret = 0;
 
 	mutex_lock(&fts_lock);
-	if (ts->gestures && device_may_wakeup(dev)) {
+	if (fts_wake_on_irq(ts) && device_may_wakeup(dev)) {
 		ret = enable_irq_wake(ts->irq);
 		ts->wake_armed = !ret;
 	}
