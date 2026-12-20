@@ -328,3 +328,7 @@ swr_haptics_dlkm-y := $(SWR_HAP_OBJS)
 
 obj-$(CONFIG_LPASS_BT_SWR) += lpass_bt_swr_dlkm.o
 lpass_bt_swr_dlkm-y := $(LPASS_BT_SWR_OBJS)
+
+obj-$(CONFIG_SND_SOC_FS181X) += fs181x_dlkm.o
+fs181x_dlkm-y := fs181x/frsm-i2ca.o fs181x/frsm-amp-drv.o fs181x/frsm-i2ca-2in1.o
+
