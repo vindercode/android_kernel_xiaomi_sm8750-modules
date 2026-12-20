@@ -332,3 +332,7 @@ lpass_bt_swr_dlkm-y := $(LPASS_BT_SWR_OBJS)
 obj-$(CONFIG_SND_SOC_FS181X) += fs181x_dlkm.o
 fs181x_dlkm-y := fs181x/frsm-i2ca.o fs181x/frsm-amp-drv.o fs181x/frsm-i2ca-2in1.o
 
+obj-$(CONFIG_SND_SOC_OCA72XXX) += oca72xxx_dlkm.o
+oca72xxx_dlkm-y := oca72xxx/ocspa.o oca72xxx/ocspa_device.o \
+		   oca72xxx/ocspa_fw_process.o oca72xxx/ocspa_fw.o \
+		   oca72xxx/ocspa_monitor.o
