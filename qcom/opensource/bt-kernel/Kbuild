@@ -5,6 +5,9 @@ export CONFIG_SLIM_BTFM_CODEC := m
 export CONFIG_BTFM_CODEC := m
 export CONFIG_BTFM_SWR := m
 export CONFIG_FMD_ENABLE := y
+else ifeq ($(CONFIG_ARCH_PARROT),y)
+export CONFIG_MSM_BT_POWER := m
+export CONFIG_BTFM_SLIM := m
 endif
 
 ifeq ($(CONFIG_MSM_BT_POWER),m)
