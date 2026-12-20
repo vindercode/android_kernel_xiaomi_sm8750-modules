@@ -148,7 +148,12 @@ COMMON_INC :=	-I$(AUDIO_ROOT)/$(COMMON_DIR)
 
 ############ ASoC Drivers ############
 
-MACHINE_OBJS += msm_common.o
+ifeq ($(CONFIG_MACH_XIAOMI_MIST),y)
+	MACHINE_OBJS += mist/msm_common.o
+	ccflags-y += -I$(AUDIO_ROOT)/asoc
+else
+	MACHINE_OBJS += msm_common.o
+endif
 
 # for SM8150 sound card driver
 ifdef CONFIG_SND_SOC_SM8150
@@ -184,7 +189,11 @@ endif
 
 # for WAIPIO sound card driver
 ifdef CONFIG_SND_SOC_WAIPIO
+ifeq ($(CONFIG_MACH_XIAOMI_MIST),y)
+	MACHINE_OBJS += mist/waipio.o
+else
 	MACHINE_OBJS += waipio.o
+endif
 endif
 
 # for KALAMA sound card driver
