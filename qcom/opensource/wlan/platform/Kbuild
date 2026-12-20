@@ -1,9 +1,11 @@
+wlan_platform_cfg := $(if $(filter y,$(CONFIG_ARCH_PARROT)),parrot,sun)_gki_defconfig
+
 include \
-	$(WLAN_PLATFORM_ROOT)/cnss2/sun_gki_defconfig \
-	$(WLAN_PLATFORM_ROOT)/cnss_genl/sun_gki_defconfig \
-	$(WLAN_PLATFORM_ROOT)/cnss_prealloc/sun_gki_defconfig \
-	$(WLAN_PLATFORM_ROOT)/cnss_utils/sun_gki_defconfig \
-	$(WLAN_PLATFORM_ROOT)/icnss2/sun_gki_defconfig
+	$(WLAN_PLATFORM_ROOT)/cnss2/$(wlan_platform_cfg) \
+	$(WLAN_PLATFORM_ROOT)/cnss_genl/$(wlan_platform_cfg) \
+	$(WLAN_PLATFORM_ROOT)/cnss_prealloc/$(wlan_platform_cfg) \
+	$(WLAN_PLATFORM_ROOT)/cnss_utils/$(wlan_platform_cfg) \
+	$(WLAN_PLATFORM_ROOT)/icnss2/$(wlan_platform_cfg)
 
 
 ifeq ($(CONFIG_CNSS_OUT_OF_TREE),y)
