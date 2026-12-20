@@ -2890,6 +2890,13 @@ int wcd937x_info_create_codec_entry(struct snd_info_entry *codec_root,
 EXPORT_SYMBOL(wcd937x_info_create_codec_entry);
 
 #ifdef CONFIG_MACH_XIAOMI_MIST
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ *
+ * The Qualcomm Technologies, Inc. changes in these imported helpers
+ * are provided under BSD-3-Clause-Clear. See the corresponding license
+ * text in the kernel tree.
+ */
 int wcd937x_codec_get_dev_num(struct snd_soc_component *component)
 {
 	struct wcd937x_priv *wcd937x;

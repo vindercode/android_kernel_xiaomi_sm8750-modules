@@ -50,6 +50,9 @@ static int wcd937x_swr_master_ch_map[] = {
 
 #ifdef CONFIG_SND_SOC_WCD937X
 #ifdef CONFIG_MACH_XIAOMI_MIST
+/*
+ * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ */
 int wcd937x_codec_get_dev_num(struct snd_soc_component *component);
 int wcd937x_get_codec_variant(struct snd_soc_component *component);
 #endif
