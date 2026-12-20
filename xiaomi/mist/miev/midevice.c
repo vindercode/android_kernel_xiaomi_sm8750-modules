@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-only
 // MIUI ADD: MiSight_LogEnhance
 
 #define pr_fmt(fmt) "miev: " fmt
