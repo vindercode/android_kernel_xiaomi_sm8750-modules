@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Copyright (c) 2021 OCS Technology CO., LTD
+ * Adapted for Mist on 2026-12-21 to retain its mixer controls and PA state.
+ */
+
 #ifndef __OCA72XXX_H__
 #define __OCA72XXX_H__
 #include <linux/version.h>
@@ -56,7 +62,6 @@
 #if KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE
 #define OCA_KERNEL_VER_OVER_6_6_0
 #endif
-
 #ifdef OCA_KERNEL_VER_OVER_4_19_1
 typedef struct snd_soc_component oca_snd_soc_codec_t;
 #else
@@ -134,6 +139,6 @@ struct oca72xxx {
 };
 
 int oca72xxx_update_profile(struct oca72xxx *oca72xxx, char *profile);
-int mievent_report(unsigned int eventid,const char *value,struct device *dev);
+int mievent_report(unsigned int eventid, const char *value, struct device *dev);
 
 #endif
