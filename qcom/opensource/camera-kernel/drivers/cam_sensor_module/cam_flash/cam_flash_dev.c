@@ -228,14 +228,13 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 	case CAM_CONFIG_DEV: {
 		CAM_DBG(CAM_FLASH, "CAM_CONFIG_DEV");
 		rc = fctrl->func_tbl.parser(fctrl, arg);
-		if (rc) {
-			if (rc == -EBADR)
-				CAM_INFO(CAM_FLASH,
-					"Failed Flash Config: rc=%d\n, it has been flushed", rc);
-			else
-				CAM_ERR(CAM_FLASH, "Failed Flash Config: rc=%d\n", rc);
-			goto release_mutex;
-		}
+		if (rc == -EOPNOTSUPP && soc_private && soc_private->pinctrl)
+			CAM_INFO_RATE_LIMIT(CAM_FLASH,
+				"Unsupported pinctrl flash operation: rc=%d", rc);
+		else if (rc == -EBADR)
+			CAM_INFO(CAM_FLASH, "Flash request flushed: rc=%d", rc);
+		else if (rc)
+			CAM_ERR(CAM_FLASH, "Failed Flash Config: rc=%d", rc);
 		break;
 	}
 	default:
@@ -331,9 +330,12 @@ static long cam_flash_subdev_ioctl(struct v4l2_subdev *sd,
 
 	switch (cmd) {
 	case VIDIOC_CAM_CONTROL: {
+		struct cam_control *ctrl = arg;
+
 		rc = cam_flash_driver_cmd(fctrl, arg,
 			soc_private);
-		if (rc) {
+		/* The configuration path has already reported its result. */
+		if (rc && ctrl && ctrl->op_code != CAM_CONFIG_DEV) {
 			if (rc == -EBADR)
 				CAM_INFO(CAM_FLASH,
 					"Failed in driver cmd: %d, it has been flushed", rc);
