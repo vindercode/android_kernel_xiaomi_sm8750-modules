@@ -17,6 +17,7 @@
 #include "msm_mmu.h"
 #include "dsi_display.h"
 #include "dsi_panel.h"
+#include "dsi_mist_fod.h"
 #include "dsi_ctrl.h"
 #include "dsi_ctrl_hw.h"
 #include "dsi_drm.h"
@@ -282,6 +283,8 @@ int dsi_display_set_backlight(struct drm_connector *connector,
 	rc = dsi_panel_set_backlight(panel, (u32)bl_temp);
 	if (rc)
 		DSI_ERR("unable to set backlight\n");
+	else
+		dsi_mist_fod_backlight(panel, (u32)bl_temp);
 
 error:
 	mutex_unlock(&panel->panel_lock);
@@ -6057,8 +6060,14 @@ static int dsi_display_bind(struct device *dev,
 
 	msm_register_vm_event(master, dev, &vm_event_ops, (void *)display);
 
-	if (!rc)
+	if (!rc) {
+		int err;
+
 		dsi_display_manager_register(display);
+		err = dsi_mist_fod_register(display->panel);
+		if (err)
+			DSI_ERR("failed to register fingerprint display: %d\n", err);
+	}
 
 	goto error;
 
@@ -6107,6 +6116,7 @@ static void dsi_display_unbind(struct device *dev,
 		return;
 	}
 
+	dsi_mist_fod_unregister(display->panel);
 	mutex_lock(&display->display_lock);
 
 	/* remove the display from the manager list */
