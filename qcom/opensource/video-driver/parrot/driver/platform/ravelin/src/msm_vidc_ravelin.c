@@ -1224,10 +1224,17 @@ static struct msm_platform_inst_capability instance_data_ravelin[] = {
 		{LOWLATENCY_MODE}, {0},
 		NULL, msm_vidc_set_stage},
 
-	{PIPE, DEC|ENC, CODECS_ALL,
+	{PIPE, DEC, CODECS_ALL,
 		MSM_VIDC_PIPE_NONE,
 		MSM_VIDC_PIPE_NONE, 0,
 		MSM_VIDC_PIPE_NONE,
+		0},
+
+	/* Firmware reports one fixed encoder pipe without a host route control. */
+	{PIPE, ENC, CODECS_ALL,
+		MSM_VIDC_PIPE_1,
+		MSM_VIDC_PIPE_1, 1,
+		MSM_VIDC_PIPE_1,
 		0},
 
 	{POC, DEC, H264, 0, 18, 1, 1},
