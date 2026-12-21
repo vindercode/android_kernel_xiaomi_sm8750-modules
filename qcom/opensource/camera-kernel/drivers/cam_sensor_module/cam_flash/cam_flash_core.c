@@ -1338,7 +1338,6 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 	struct cam_flash_set_rer *flash_rer_info_u = NULL;
 	struct cam_flash_set_on_off *flash_operation_info = NULL;
 	struct cam_flash_set_on_off *flash_operation_info_u = NULL;
-	struct cam_flash_query_curr *flash_query_info = NULL;
 	struct cam_flash_frame_setting *flash_data = NULL;
 	struct cam_flash_private_soc *soc_private = NULL;
 
@@ -1647,10 +1646,17 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 		break;
 	}
 	case CAM_FLASH_PACKET_OPCODE_NON_REALTIME_SET_OPS: {
+		if (!csl_packet->num_cmd_buf) {
+			rc = -EINVAL;
+			goto end;
+		}
 		offset = (uint32_t *)((uint8_t *)&csl_packet->payload_flex +
 			csl_packet->cmd_buf_offset);
-		fctrl->nrt_info.cmn_attr.is_settings_valid = true;
 		cmd_desc = (struct cam_cmd_buf_desc *)(offset);
+		rc = cam_packet_util_validate_cmd_desc(cmd_desc);
+		if (rc)
+			goto end;
+
 		rc = cam_mem_get_cpu_buf(cmd_desc->mem_handle,
 			&cmd_buf_ptr, &len_of_buffer);
 		if (rc) {
@@ -1658,15 +1664,15 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			goto end;
 		}
 
-		if ((len_of_buffer < sizeof(struct common_header)) ||
-			(cmd_desc->offset >
-			(len_of_buffer - sizeof(struct common_header)))) {
+		if (cmd_desc->offset > len_of_buffer ||
+		    cmd_desc->length > len_of_buffer - cmd_desc->offset ||
+		    cmd_desc->length < sizeof(struct common_header)) {
 			CAM_ERR(CAM_FLASH, "Not enough buffer");
 			rc = -EINVAL;
 			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
 			goto end;
 		}
-		remain_len = len_of_buffer - cmd_desc->offset;
+		remain_len = cmd_desc->length;
 		cmd_buf = (uint32_t *)((uint8_t *)cmd_buf_ptr +
 			cmd_desc->offset);
 		cmn_hdr = (struct common_header *)cmd_buf;
@@ -1721,6 +1727,7 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 				flash_operation_info->opcode;
 			fctrl->nrt_info.cmn_attr.cmd_type =
 				CAMERA_SENSOR_FLASH_CMD_TYPE_WIDGET;
+			fctrl->nrt_info.cmn_attr.is_settings_valid = true;
 
 			for (i = 0; i < flash_operation_info->count; i++)
 				fctrl->nrt_info.led_current_ma[i] =
@@ -1735,20 +1742,24 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			break;
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_QUERYCURR: {
+			/* Mist CamX packs the result directly after cmd_type. */
+			const size_t current_offset = IS_ENABLED(CONFIG_MACH_XIAOMI_MIST) ?
+				offsetofend(struct common_header, cmd_type) :
+				offsetof(struct cam_flash_query_curr, query_current_ma);
 			int query_curr_ma = 0;
 
-			if (soc_private->pinctrl) {
-				rc = -EOPNOTSUPP;
-				break;
-			}
-
-			if (remain_len < sizeof(struct cam_flash_query_curr)) {
+			if (remain_len < current_offset + sizeof(query_curr_ma)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");
 				rc = -EINVAL;
 				break;
 			}
-			flash_query_info =
-				(struct cam_flash_query_curr *)cmd_buf;
+
+			if (soc_private->pinctrl) {
+				CAM_DBG(CAM_FLASH, "Current query unsupported for pinctrl flash");
+				rc = -EOPNOTSUPP;
+				break;
+			}
+
 #if __or(IS_REACHABLE(CONFIG_LEDS_QPNP_FLASH_V2), \
 			IS_REACHABLE(CONFIG_LEDS_QTI_FLASH))
 			rc = cam_flash_led_prepare(fctrl->switch_trigger,
@@ -1766,7 +1777,8 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 				"Query current failed with rc=%d", rc);
 				break;
 			}
-			flash_query_info->query_current_ma = query_curr_ma;
+			memcpy((u8 *)cmd_buf + current_offset, &query_curr_ma,
+			       sizeof(query_curr_ma));
 			break;
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_RER: {
@@ -1817,6 +1829,7 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 
 			fctrl->nrt_info.cmn_attr.cmd_type =
 				CAMERA_SENSOR_FLASH_CMD_TYPE_RER;
+			fctrl->nrt_info.cmn_attr.is_settings_valid = true;
 			fctrl->nrt_info.opcode = flash_rer_info->opcode;
 			fctrl->nrt_info.cmn_attr.count = flash_rer_info->count;
 			fctrl->nrt_info.cmn_attr.request_id = 0;
