@@ -163,6 +163,33 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 		}
 		break;
 	}
+	case CAM_QUERY_CAP_V2: {
+		struct cam_flash_query_cap_info_v2 flash_cap = {0};
+
+		CAM_DBG(CAM_FLASH, "CAM_QUERY_CAP_V2");
+		flash_cap.slot_info = fctrl->soc_info.index;
+		flash_cap.flash_type = soc_private->flash_type;
+		flash_cap.version = 1;
+		flash_cap.num_valid_params = 0;
+		for (i = 0; i < fctrl->flash_num_sources; i++) {
+			flash_cap.max_current_flash[i] =
+				soc_private->flash_max_current[i];
+			flash_cap.max_duration_flash[i] =
+				soc_private->flash_max_duration[i];
+		}
+
+		for (i = 0; i < fctrl->torch_num_sources; i++)
+			flash_cap.max_current_torch[i] =
+				soc_private->torch_max_current[i];
+
+		if (copy_to_user(u64_to_user_ptr(cmd->handle),
+			&flash_cap, sizeof(struct cam_flash_query_cap_info_v2))) {
+			CAM_ERR(CAM_FLASH, "Failed Copy to User");
+			rc = -EFAULT;
+			goto release_mutex;
+		}
+		break;
+	}
 	case CAM_START_DEV: {
 		CAM_INFO(CAM_FLASH, "CAM_START_DEV for dev_hdl: 0x%x",
 			fctrl->bridge_intf.device_hdl);

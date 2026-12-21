@@ -276,6 +276,7 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 {
 	int32_t rc = 0;
 	struct device_node *of_node = NULL;
+	struct cam_flash_private_soc *soc_private;
 
 	if (!fctrl) {
 		CAM_ERR(CAM_FLASH, "NULL flash control structure");
@@ -296,6 +297,9 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 	}
 
 	of_node = fctrl->of_node;
+	soc_private = soc_info->soc_private;
+	/* The PMIC flash type is zero when the optional property is absent. */
+	of_property_read_u32(of_node, "flash-type", &soc_private->flash_type);
 
 	rc = cam_soc_util_get_dt_properties(soc_info);
 	if (rc) {
