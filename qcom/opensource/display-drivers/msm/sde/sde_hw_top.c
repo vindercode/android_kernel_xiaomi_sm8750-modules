@@ -411,15 +411,18 @@ void sde_hw_reset_ubwc(struct sde_hw_mdp *mdp, struct sde_mdss_cfg *m)
 	ubwc_enc_version = m->ubwc_rev;
 
 	if (SDE_HW_MAJOR(ubwc_dec_version) >= SDE_HW_MAJOR(SDE_HW_UBWC_VER_40)) {
-		/* for UBWC 2.0 ver = 0, mode = 0 will be programmed */
-		u32 ver = 0;
-		u32 mode = 0;
+		u32 ver, mode;
 		u32 reg = (m->mdp[0].ubwc_swizzle & 0x7) |
 			((m->mdp[0].ubwc_static & 0x1) << 3) |
 			((m->mdp[0].highest_bank_bit & 0x7) << 4) |
 			((m->macrotile_mode & 0x1) << 12);
 
-		if (IS_UBWC_50_SUPPORTED(ubwc_enc_version)) {
+		if (IS_UBWC_40_SUPPORTED(ubwc_dec_version) &&
+				IS_UBWC_20_SUPPORTED(ubwc_enc_version)) {
+			/* Ravelin feeds UBWC 2.0 surfaces to a 4.x decoder. */
+			ver = 0;
+			mode = 0;
+		} else if (IS_UBWC_50_SUPPORTED(ubwc_enc_version)) {
 			ver = 4;
 			mode = 1;
 		} else if (IS_UBWC_43_SUPPORTED(ubwc_enc_version)) {
