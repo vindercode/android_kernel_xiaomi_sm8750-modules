@@ -48,17 +48,6 @@ static int cam_tfe_hw_mgr_event_handler(
 	uint32_t                             evt_id,
 	void                                *evt_info);
 
-static void *cam_tfe_hw_mgr_get_hw_intf(
-	struct cam_isp_ctx_base_info *base,
-	struct cam_tfe_hw_mgr_ctx *ctx)
-{
-	struct cam_tfe_hw_mgr  *hw_mgr;
-
-	hw_mgr = ctx->hw_mgr;
-
-	return hw_mgr->tfe_devices[base->idx]->hw_intf;
-}
-
 static int cam_tfe_mgr_cmd_get_sof_timestamp(struct cam_tfe_hw_mgr_ctx *tfe_ctx,
 	uint64_t *time_stamp, uint64_t *boot_time_stamp, uint64_t *prev_time_stamp);
 
@@ -3868,8 +3857,7 @@ static int cam_isp_tfe_blob_hfr_update(
 	struct cam_isp_tfe_port_hfr_config    *port_hfr_config;
 	struct cam_kmd_buf_info               *kmd_buf_info;
 	struct cam_tfe_hw_mgr_ctx             *ctx = NULL;
-	struct cam_isp_hw_mgr_res             *hw_mgr_res;
-	struct cam_hw_intf                    *hw_intf;
+	struct cam_isp_resource_node          *res;
 	uint32_t                               res_id_out, i;
 	uint32_t                               total_used_bytes = 0;
 	uint32_t                               kmd_buf_remain_size;
@@ -3903,6 +3891,11 @@ static int cam_isp_tfe_blob_hfr_update(
 			return -EINVAL;
 		}
 
+		res = cam_isp_get_res_for_hw(&ctx->res_list_tfe_out[res_id_out],
+			blob_info->base_info->idx);
+		if (!res)
+			continue;
+
 		if ((kmd_buf_info->used_bytes
 			+ total_used_bytes) < kmd_buf_info->size) {
 			kmd_buf_remain_size = kmd_buf_info->size -
@@ -3919,14 +3912,7 @@ static int cam_isp_tfe_blob_hfr_update(
 		cmd_buf_addr = kmd_buf_info->cpu_addr +
 			kmd_buf_info->used_bytes/4 +
 			total_used_bytes/4;
-		hw_mgr_res = &ctx->res_list_tfe_out[res_id_out];
-
-		if (!hw_mgr_res->hw_res[blob_info->base_info->split_id])
-			return 0;
-
-		hw_intf = cam_tfe_hw_mgr_get_hw_intf(blob_info->base_info, ctx);
-		rc = cam_isp_add_cmd_buf_update(
-			hw_mgr_res->hw_res[blob_info->base_info->split_id], hw_intf,
+		rc = cam_isp_add_cmd_buf_update(res, res->hw_intf,
 			blob_type, CAM_ISP_HW_CMD_GET_HFR_UPDATE,
 			(void *)cmd_buf_addr,
 			kmd_buf_remain_size,
