@@ -1101,11 +1101,17 @@ static struct fastrpc_pool_ctx *fastrpc_session_alloc(
 		 *    session pd_type, else pd_type check is ignored
 		 */
 		isess = &cctx->session[i];
-		if ((isess->usecount == 0 || isess->smmucount > 1) &&
-			isess->smmucb[DEFAULT_SMMU_IDX].valid &&
-			isess->secure == secure &&
-			isess->sharedcb == sharedcb &&
-			(pd_type == DEFAULT_UNUSED || isess->pd_type == pd_type || secure)) {
+		if ((isess->usecount && isess->smmucount <= 1) ||
+		    !isess->smmucb[DEFAULT_SMMU_IDX].valid || isess->secure != secure)
+			continue;
+
+		/* Only explicitly designated ADSP sensor sessions may host a
+		 * trusted signed dynamic process on the non-secure bank.
+		 */
+		if ((isess->sharedcb == sharedcb &&
+		     (pd_type == DEFAULT_UNUSED || isess->pd_type == pd_type || secure)) ||
+		    (isess->usershare && !secure && pd_type == USERPD &&
+		     !fl->untrusted_process && !fl->is_unsigned_pd)) {
 			session = isess;
 			/*
 			 * Increment number of apps using session.
@@ -5765,6 +5771,7 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 	struct fastrpc_pool_ctx *sess = NULL;
 	struct device *dev = &pdev->dev;
 	int i, sessions = 0;
+	u32 usershare = 0;
 	unsigned long flags;
 	u32 pd_type = DEFAULT_UNUSED, smmuidx = DEFAULT_SMMU_IDX;
 	int rc, err = 0;
@@ -5786,6 +5793,7 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 		return -EINVAL;
 
 	of_property_read_u32(dev->of_node, "qcom,nsessions", &sessions);
+	of_property_read_u32(dev->of_node, "qcom,usershare", &usershare);
 
 	if (of_get_property(dev->of_node, "pd-type", NULL) != NULL) {
 		err = of_property_read_u32(dev->of_node, "pd-type",
@@ -5857,6 +5865,8 @@ static int fastrpc_cb_probe(struct platform_device *pdev)
 		struct fastrpc_pool_ctx *dup_sess = NULL;
 
 		sess->sharedcb = true;
+		sess->usershare = usershare == 1 && !sess->secure &&
+			cctx->domain_id == ADSP_DOMAIN_ID && pd_type == SENSORS_STATICPD;
 		for (i = 1; i < sessions; i++) {
 			if (cctx->sesscount >= FASTRPC_MAX_SESSIONS)
 				break;

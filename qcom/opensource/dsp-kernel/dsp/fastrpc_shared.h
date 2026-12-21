@@ -633,6 +633,7 @@ struct fastrpc_pool_ctx {
 	u32 pd_type;
 	bool secure;
 	bool sharedcb;
+	bool usershare;
 	/* Number of context banks in the pool */
 	u32 smmucount;
 	/* Number of applications using the pool */
