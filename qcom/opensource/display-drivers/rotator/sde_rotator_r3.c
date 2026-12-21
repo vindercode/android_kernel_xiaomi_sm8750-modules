@@ -1213,44 +1213,34 @@ static struct sde_hw_rotator_context *sde_hw_rotator_get_ctx(
 static void sde_hw_rotator_map_vaddr(struct sde_dbg_buf *dbgbuf,
 		struct sde_layer_buffer *buf, struct sde_mdp_data *data)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0))
-	struct iosys_map map;
-#else
-	struct dma_buf_map map;
-#endif
-
+	iosys_map_clear(&dbgbuf->map);
 	dbgbuf->dmabuf = data->p[0].srcp_dma_buf;
-	dbgbuf->buflen = data->p[0].srcp_dma_buf->size;
+	if (!dbgbuf->dmabuf || !dbgbuf->dmabuf->size)
+		return;
 
-	dbgbuf->vaddr  = NULL;
-	dbgbuf->width  = buf->width;
+	dbgbuf->buflen = dbgbuf->dmabuf->size;
+	dbgbuf->width = buf->width;
 	dbgbuf->height = buf->height;
+	if (dma_buf_begin_cpu_access(dbgbuf->dmabuf, DMA_FROM_DEVICE))
+		return;
 
-	if (dbgbuf->dmabuf && (dbgbuf->buflen > 0)) {
-		dma_buf_begin_cpu_access(dbgbuf->dmabuf, DMA_FROM_DEVICE);
-		dma_buf_vmap(dbgbuf->dmabuf, &map);
-		dbgbuf->vaddr = map.vaddr;
-		SDEROT_DBG("vaddr mapping: 0x%pK/%ld w:%d/h:%d\n",
-				dbgbuf->vaddr, dbgbuf->buflen,
-				dbgbuf->width, dbgbuf->height);
+	if (dma_buf_vmap_unlocked(dbgbuf->dmabuf, &dbgbuf->map)) {
+		iosys_map_clear(&dbgbuf->map);
+		dma_buf_end_cpu_access(dbgbuf->dmabuf, DMA_FROM_DEVICE);
 	}
 }
 
-/*
- * sde_hw_rotator_unmap_vaddr - unmap the debug buffer from kernel space
- * @dbgbuf: Pointer to debug buffer
- */
 static void sde_hw_rotator_unmap_vaddr(struct sde_dbg_buf *dbgbuf)
 {
-	if (dbgbuf->vaddr) {
-		dma_buf_kunmap(dbgbuf->dmabuf, 0, dbgbuf->vaddr);
+	if (iosys_map_is_set(&dbgbuf->map)) {
+		dma_buf_vunmap_unlocked(dbgbuf->dmabuf, &dbgbuf->map);
 		dma_buf_end_cpu_access(dbgbuf->dmabuf, DMA_FROM_DEVICE);
 	}
 
-	dbgbuf->vaddr  = NULL;
+	iosys_map_clear(&dbgbuf->map);
 	dbgbuf->dmabuf = NULL;
 	dbgbuf->buflen = 0;
-	dbgbuf->width  = 0;
+	dbgbuf->width = 0;
 	dbgbuf->height = 0;
 }
 

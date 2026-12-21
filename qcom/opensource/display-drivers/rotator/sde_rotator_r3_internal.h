@@ -6,6 +6,7 @@
 #ifndef _SDE_ROTATOR_R3_INTERNAL_H
 #define _SDE_ROTATOR_R3_INTERNAL_H
 
+#include <linux/iosys-map.h>
 #include "sde_rotator_core.h"
 
 struct sde_hw_rotator;
@@ -201,14 +202,14 @@ struct sde_hw_rotator_ops {
 
 /**
  * struct sde_dbg_buf : Debug buffer used by debugfs
- * @vaddr:        VA address mapped from dma buffer
+ * @map:        VA address mapped from dma buffer
  * @dmabuf:       DMA buffer
  * @buflen:       Length of DMA buffer
  * @width:        pixel width of buffer
  * @height:       pixel height of buffer
  */
 struct sde_dbg_buf {
-	void *vaddr;
+	struct iosys_map map;
 	struct dma_buf *dmabuf;
 	unsigned long buflen;
 	u32 width;
