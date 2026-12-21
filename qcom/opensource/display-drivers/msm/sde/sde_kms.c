@@ -915,8 +915,10 @@ static int _sde_kms_splash_mem_get(struct sde_kms *sde_kms,
 				splash->splash_buf_base,
 				splash->splash_buf_size,
 				IOMMU_READ | IOMMU_NOEXEC);
-		if (ret)
+		if (ret) {
 			SDE_ERROR("splash memory smmu map failed:%d\n", ret);
+			return ret;
+		}
 	}
 
 	splash->ref_cnt++;
@@ -1004,7 +1006,7 @@ static int _sde_kms_unmap_all_splash_regions(struct sde_kms *sde_kms)
 
 	for (i = 0; i < sde_kms->splash_data.num_splash_displays; i++) {
 		region = sde_kms->splash_data.splash_display[i].splash;
-		ret = _sde_kms_splash_mem_put(sde_kms, region);
+		ret = region && region->ref_cnt ? _sde_kms_splash_mem_put(sde_kms, region) : 0;
 		if (ret) {
 			failure = 1;
 			pr_err("Error unmapping splash mem for display %d\n",
@@ -1013,7 +1015,7 @@ static int _sde_kms_unmap_all_splash_regions(struct sde_kms *sde_kms)
 
 		/* Demura is optional and need not exist */
 		region = sde_kms->splash_data.splash_display[i].demura;
-		if (region) {
+		if (region && region->ref_cnt) {
 			ret = _sde_kms_splash_mem_put(sde_kms, region);
 			if (ret) {
 				failure = 1;
@@ -5683,7 +5685,7 @@ static int sde_kms_hw_init(struct msm_kms *kms)
 
 	rc = _sde_kms_hw_init_ioremap(sde_kms, platformdev);
 	if (rc)
-		goto error;
+		goto end;
 
 	rc = _sde_kms_get_splash_data(dev, &sde_kms->splash_data);
 	if (rc)
@@ -5691,7 +5693,7 @@ static int sde_kms_hw_init(struct msm_kms *kms)
 
 	rc = _sde_kms_hw_init_blocks(sde_kms, dev, priv);
 	if (rc)
-		goto error;
+		goto end;
 
 	dev->mode_config.min_width = sde_kms->catalog->min_display_width;
 	dev->mode_config.min_height = sde_kms->catalog->min_display_height;
@@ -5735,13 +5737,12 @@ static int sde_kms_hw_init(struct msm_kms *kms)
 	}
 	if (rc) {
 		SDE_ERROR("failed to initialize VM ops, rc: %d\n", rc);
-		goto error;
+		goto end;
 	}
 
 	return 0;
-error:
-	_sde_kms_hw_destroy(sde_kms, platformdev);
 end:
+	/* The component releases kms through sde_kms_destroy() on failure. */
 	return rc;
 }
 

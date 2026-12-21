@@ -406,9 +406,13 @@ static int msm_irq_postinstall(struct drm_device *dev)
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
-static int msm_irq_install(struct drm_device *dev, unsigned int irq)
+static int msm_irq_install(struct drm_device *dev, int irq)
 {
+	struct msm_drm_private *priv = dev->dev_private;
 	int ret;
+
+	if (irq < 0)
+		return irq;
 
 	if (irq == IRQ_NOTCONNECTED)
 		return -ENOTCONN;
@@ -425,6 +429,7 @@ static int msm_irq_install(struct drm_device *dev, unsigned int irq)
 		return ret;
 	}
 
+	priv->kms->irq = irq;
 	return 0;
 }
 
@@ -433,8 +438,12 @@ static void msm_irq_uninstall(struct drm_device *dev)
 	struct msm_drm_private *priv = dev->dev_private;
 	struct msm_kms *kms = priv->kms;
 
+	if (!kms || kms->irq <= 0)
+		return;
+
 	kms->funcs->irq_uninstall(kms);
 	free_irq(kms->irq, dev);
+	kms->irq = 0;
 }
 #else
 static void msm_irq_uninstall(struct drm_device *dev)
@@ -486,6 +495,10 @@ static int msm_drm_uninit(struct device *dev)
 	flush_workqueue(priv->wq);
 	pm_runtime_get_sync(dev);
 
+	/* Atomic shutdown needs live mode objects and commit workers. */
+	if (priv->registered)
+		drm_atomic_helper_shutdown(ddev);
+
 	/* clean up display commit/event worker threads */
 	for (i = 0; i < priv->num_crtcs; i++) {
 		if (priv->disp_thread[i].thread) {
@@ -518,7 +531,6 @@ static int msm_drm_uninit(struct device *dev)
 	if (fbdev && priv->fbdev)
 		msm_fbdev_free(ddev);
 #endif /* CONFIG_DRM_FBDEV_EMULATION */
-	drm_atomic_helper_shutdown(ddev);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 	msm_irq_uninstall(ddev);
 #else
@@ -949,7 +961,8 @@ static int msm_drm_component_init(struct device *dev)
 
 	kms = _msm_drm_component_init_helper(priv, ddev, dev, pdev);
 	if (IS_ERR_OR_NULL(kms)) {
-		DISP_DEV_ERR(dev, "msm_drm_component_init_helper failed\n");
+		ret = kms ? PTR_ERR(kms) : -ENODEV;
+		DISP_DEV_ERR(dev, "msm_drm_component_init_helper failed: %d\n", ret);
 		goto fail;
 	}
 
