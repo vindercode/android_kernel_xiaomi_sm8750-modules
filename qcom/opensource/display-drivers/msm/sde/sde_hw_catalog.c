@@ -31,7 +31,7 @@
  * 64 based on software design. It should be increased if any of the
  * hardware block has more subblocks.
  */
-#define MAX_SDE_HW_BLK  64
+#define MAX_SDE_HW_BLK  128
 
 /* each entry will have register address and bit offset in that register */
 #define MAX_BIT_OFFSET 2
@@ -1347,8 +1347,10 @@ static int _read_dt_entry(struct device_node *np,
 				prop_exists[i] = false;
 				goto end;
 			} else {
-				if (rc)
+				if (rc) {
 					prop_exists[i] = false;
+					break;
+				}
 				/* only for debug purpose */
 				SDE_DEBUG(
 					"prop id:%d prop name:%s prop type:%d",
@@ -4827,7 +4829,7 @@ static int _sde_qos_parse_dt_cfg(struct sde_mdss_cfg *cfg, int *prop_count,
 	struct sde_prop_value *prop_value, bool *prop_exists)
 {
 	int i, j;
-	u32 qos_count = 1;
+	u32 qos_count = 1, limit_count, creq_count;
 
 	if (prop_exists[QOS_REFRESH_RATES]) {
 		qos_count = prop_count[QOS_REFRESH_RATES];
@@ -4845,6 +4847,8 @@ static int _sde_qos_parse_dt_cfg(struct sde_mdss_cfg *cfg, int *prop_count,
 		}
 	}
 	cfg->perf.qos_refresh_count = qos_count;
+	limit_count = qos_count * SDE_QOS_LUT_USAGE_MAX * SDE_DANGER_SAFE_LUT_TYPE_MAX;
+	creq_count = qos_count * SDE_QOS_LUT_USAGE_MAX * SDE_CREQ_LUT_TYPE_MAX;
 
 	cfg->perf.danger_lut = kvcalloc(qos_count,
 		sizeof(u64) * SDE_QOS_LUT_USAGE_MAX * SDE_DANGER_SAFE_LUT_TYPE_MAX, GFP_KERNEL);
@@ -4856,29 +4860,26 @@ static int _sde_qos_parse_dt_cfg(struct sde_mdss_cfg *cfg, int *prop_count,
 		goto end;
 
 	if (prop_exists[QOS_DANGER_LUT] &&
-			(prop_count[QOS_DANGER_LUT] >=
-			    (SDE_QOS_LUT_USAGE_MAX * qos_count * SDE_DANGER_SAFE_LUT_TYPE_MAX))) {
-		for (i = 0; i < prop_count[QOS_DANGER_LUT]; i++) {
+	    prop_count[QOS_DANGER_LUT] >= limit_count) {
+		for (i = 0; i < limit_count; i++) {
 			cfg->perf.danger_lut[i] = PROP_VALUE_ACCESS(prop_value, QOS_DANGER_LUT, i);
 			SDE_DEBUG("danger usage:%i lut:0x%llx\n", i, cfg->perf.danger_lut[i]);
 		}
 	}
 
 	if (prop_exists[QOS_SAFE_LUT] &&
-			(prop_count[QOS_SAFE_LUT] >=
-			    (SDE_QOS_LUT_USAGE_MAX * qos_count * SDE_DANGER_SAFE_LUT_TYPE_MAX))) {
-		for (i = 0; i < prop_count[QOS_SAFE_LUT]; i++) {
+	    prop_count[QOS_SAFE_LUT] >= limit_count) {
+		for (i = 0; i < limit_count; i++) {
 			cfg->perf.safe_lut[i] = PROP_VALUE_ACCESS(prop_value, QOS_SAFE_LUT, i);
 			SDE_DEBUG("safe usage:%d lut:0x%llx\n", i, cfg->perf.safe_lut[i]);
 		}
 	}
 
 	if (prop_exists[QOS_CREQ_LUT] &&
-		(prop_count[QOS_CREQ_LUT] >=
-		(SDE_QOS_LUT_USAGE_MAX * qos_count * SDE_CREQ_LUT_TYPE_MAX))) {
+	    prop_count[QOS_CREQ_LUT] >= 2 * creq_count) {
 		u64 lut_hi, lut_lo;
 
-		for (j = 0; j < (qos_count * SDE_QOS_LUT_USAGE_MAX * SDE_CREQ_LUT_TYPE_MAX); j++) {
+		for (j = 0; j < creq_count; j++) {
 			lut_hi = PROP_VALUE_ACCESS(prop_value, QOS_CREQ_LUT, (j * 2) + 0);
 			lut_lo = PROP_VALUE_ACCESS(prop_value, QOS_CREQ_LUT, (j * 2) + 1);
 			cfg->perf.creq_lut[j] = (lut_hi << 32) | lut_lo;
