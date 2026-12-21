@@ -21,6 +21,7 @@
 #include <linux/kthread.h>
 #include <linux/debugfs.h>
 #include <linux/input.h>
+#include <linux/iopoll.h>
 #include <linux/seq_file.h>
 #include <linux/sde_rsc.h>
 #include <linux/version.h>
@@ -54,6 +55,7 @@
 #include "sde_fence.h"
 #include "sde_aiqe_common.h"
 #include "dsi_display.h"
+#include "dsi_drm.h"
 
 #define SDE_DEBUG_ENC(e, fmt, ...) SDE_DEBUG("enc%d " fmt,\
 		(e) ? (e)->base.base.id : -1, ##__VA_ARGS__)
@@ -7055,12 +7057,68 @@ end:
 	return ret;
 }
 
+#ifdef CONFIG_MACH_XIAOMI_MIST
+static struct dsi_panel *sde_encoder_mist_vrr_panel(struct sde_encoder_virt *sde_enc,
+		u32 *fps)
+{
+	struct sde_encoder_phys *phys = sde_enc->cur_master;
+	struct dsi_display *display;
+	struct dsi_display_mode *mode;
+
+	if (!sde_encoder_is_dsi_display(&sde_enc->base) ||
+	    !sde_encoder_check_curr_mode(&sde_enc->base, MSM_DISPLAY_VIDEO_MODE) ||
+	    !phys || !phys->connector)
+		return NULL;
+
+	display = to_sde_connector(phys->connector)->display;
+	if (!display || !display->bridge || !display->panel ||
+	    !display->panel->dfps_caps.dfps_support)
+		return NULL;
+
+	mode = &display->bridge->dsi_mode;
+	if (!(mode->dsi_mode_flags & DSI_MODE_FLAG_VRR))
+		return NULL;
+
+	/* Enable and PSR exit serialize their own transfers with panel_lock. */
+	if (phys->enable_state != SDE_ENC_ENABLED || phys->esync_pc_exit ||
+	    sde_enc->disp_info.vrr_caps.video_psr_support)
+		return NULL;
+
+	*fps = mode->timing.refresh_rate;
+	return display->panel;
+}
+
+/* Start in the first half of active scan so P19 can latch both changes together. */
+static int sde_encoder_mist_wait_for_active(struct sde_encoder_phys *phys)
+{
+	const struct drm_display_mode *mode = &phys->cached_mode;
+	int start, end, line, rc;
+
+	if (!phys->ops.get_line_count)
+		return -EOPNOTSUPP;
+
+	start = (mode->vtotal - mode->vsync_start) + (mode->vsync_end - mode->vsync_start);
+	end = start + mode->vdisplay - mode->vdisplay / 2;
+	/* Match the Mist scan window and 30 ms bound without busy-waiting. */
+	rc = read_poll_timeout(phys->ops.get_line_count, line,
+			       line < 0 || (line > start && line < end),
+			       200, 30000, false, phys);
+
+	return line < 0 ? line : rc;
+}
+#endif
+
 void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 {
 	struct sde_encoder_virt *sde_enc;
 	struct sde_encoder_phys *phys;
 	struct sde_kms *sde_kms;
 	unsigned int i;
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	struct dsi_panel *panel;
+	u32 fps = 0;
+	int rc;
+#endif
 
 	if (!drm_enc) {
 		SDE_ERROR("invalid encoder\n");
@@ -7096,6 +7154,17 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	/* delay frame kickoff based on expected present time */
 	_sde_encoder_delay_kickoff_processing(sde_enc);
 
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	/* Serialize the whole rate switch with brightness and local HBM writes. */
+	panel = sde_encoder_mist_vrr_panel(sde_enc, &fps);
+	if (panel) {
+		mutex_lock(&panel->panel_lock);
+		rc = sde_encoder_mist_wait_for_active(sde_enc->cur_master);
+		if (rc)
+			pr_warn_ratelimited("missed active scan for %u Hz: %d\n", fps, rc);
+	}
+#endif
+
 	/* All phys encs are ready to go, trigger the kickoff */
 	_sde_encoder_kickoff_phys(sde_enc, config_changed);
 
@@ -7109,6 +7178,15 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	if (sde_enc->autorefresh_solver_disable &&
 			!_sde_encoder_is_autorefresh_enabled(sde_enc))
 		_sde_encoder_update_rsc_client(drm_enc, true);
+
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	if (panel) {
+		rc = dsi_panel_mist_set_fps_locked(panel, fps);
+		mutex_unlock(&panel->panel_lock);
+		if (rc)
+			pr_err_ratelimited("failed to switch panel to %u Hz: %d\n", fps, rc);
+	}
+#endif
 
 	SDE_ATRACE_END("encoder_kickoff");
 }

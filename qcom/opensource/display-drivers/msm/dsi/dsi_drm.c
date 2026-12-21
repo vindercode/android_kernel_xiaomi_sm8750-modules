@@ -1434,17 +1434,6 @@ int dsi_conn_post_kickoff(struct drm_connector *connector,
 			}
 		}
 
-#ifdef CONFIG_MACH_XIAOMI_MIST
-		/* Match the panel drive settings to the new video timing. */
-		mutex_lock(&display->panel->panel_lock);
-		rc = dsi_panel_mist_set_fps_locked(display->panel, adj_mode.timing.refresh_rate);
-		mutex_unlock(&display->panel->panel_lock);
-		if (rc) {
-			DSI_ERR("[%s] failed to switch panel refresh rate, rc=%d\n",
-				display->name, rc);
-			return rc;
-		}
-#endif
 		c_bridge->dsi_mode.dsi_mode_flags &= ~DSI_MODE_FLAG_VRR;
 	}
 
