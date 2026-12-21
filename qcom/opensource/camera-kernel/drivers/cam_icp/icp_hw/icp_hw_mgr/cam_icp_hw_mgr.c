@@ -4026,12 +4026,25 @@ static int cam_icp_allocate_hfi_mem(struct cam_icp_hw_mgr *hw_mgr)
 		struct cam_mem_mgr_memory_desc out;
 		uint32_t offset;
 
-		/*
-		 * FW uncached consists of the qtbl, HFI queues, SFR buffer
-		 * and secondary heap
-		 */
+		/* LX7 uses MiB slots inside a single firmware mapping. */
+		if (hw_mgr->legacy_lx7) {
+			sec_heap_size = SZ_1M;
+			qtbl_size = SZ_1M;
+			cmdq_size = SZ_1M;
+			msgq_size = SZ_1M;
+			dbgq_size = SZ_1M;
+			sfr_size = SZ_8K;
+		}
+
 		alloc.size = qtbl_size + cmdq_size + msgq_size + dbgq_size +
 			sfr_size + sec_heap_size;
+		if (hw_mgr->legacy_lx7) {
+			if (alloc.size > fwuncached_region_info.iova_len) {
+				rc = -ENOSPC;
+				goto qtbl_alloc_failed;
+			}
+			alloc.size = fwuncached_region_info.iova_len;
+		}
 		alloc.align = 0;
 		alloc.flags = CAM_MEM_FLAG_KMD_ACCESS;
 		alloc.smmu_hdl = hw_mgr->iommu_hdl;
@@ -4104,10 +4117,12 @@ static int cam_icp_allocate_hfi_mem(struct cam_icp_hw_mgr *hw_mgr)
 		hw_mgr->hfi_mem.sfr_buf.region     = out.region;
 		offset += (uint32_t)sfr_size;
 
-		if (offset > out.len) {
+		if (offset > out.len || (hw_mgr->legacy_lx7 && out.len != alloc.size)) {
 			CAM_ERR(CAM_ICP,
-				"[%s] FW uncached region size %lld not enough, required %lld",
-				hw_mgr->hw_mgr_name, offset, out.len);
+				"[%s] FW uncached mapped %llu, requested %llu, used %u",
+				hw_mgr->hw_mgr_name, out.len, alloc.size, offset);
+			hw_mgr->hfi_mem.fw_uncached_region = false;
+			rc = -ENOSPC;
 			cam_mem_mgr_free_memory_region(&hw_mgr->hfi_mem.fw_uncached_generic);
 			goto qtbl_alloc_failed;
 		}
@@ -9469,6 +9484,7 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		goto free_devs;
 	}
 
+	hw_mgr->legacy_lx7 = legacy_lx7;
 	hw_mgr->dev_pc_flag = of_property_read_bool(np, "ipe_bps_pc_en");
 	hw_mgr->icp_pc_flag = of_property_read_bool(np, "icp_pc_en");
 	hw_mgr->icp_use_pil = of_property_read_bool(np, "icp_use_pil");

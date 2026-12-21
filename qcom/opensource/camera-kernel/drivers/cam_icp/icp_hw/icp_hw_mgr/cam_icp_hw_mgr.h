@@ -512,6 +512,7 @@ struct cam_icp_hw_active_ctx_info {
  * @secure_mode: Flag to enable/disable secure camera
  * @icp_debug_type : entry to enable FW debug message/qdss
  * @icp_dbg_lvl : debug level set to FW.
+ * @legacy_lx7: Titan 640 v2.1 with the original LX7 firmware layout
  * @icp_fw_dump_lvl : level set for dumping the FW data
  * @icp_fw_ramdump_lvl : level set for FW ram dumps
  *                 and ICP was reinitialized
@@ -594,6 +595,7 @@ struct cam_icp_hw_mgr {
 	bool icp_use_pil;
 	bool icp_jtag_debug;
 	bool disable_ubwc_comp;
+	bool legacy_lx7;
 	bool synx_signaling_en;
 	bool fw_based_sys_caching;
 	bool hfi_init_done;
