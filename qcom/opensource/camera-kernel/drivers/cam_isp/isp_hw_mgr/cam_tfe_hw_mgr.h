@@ -60,19 +60,6 @@ struct cam_tfe_hw_comp_record {
 };
 
 /**
- * struct cam_tfe_comp_record_query
- *
- * @brief:              Structure record the bus comp group pointer information
- * @tfe_bus_comp_grp:   Tfe bus comp group pointer
- * @reserved:           used to make parent compatible with struct cam_isp_comp_record_query
- *
- */
-struct cam_tfe_comp_record_query {
-	struct cam_tfe_hw_comp_record        *tfe_bus_comp_grp;
-	void *reserved;
-};
-
-/**
  * struct cam_tfe_cdm_user_data - TFE HW user data with CDM
  *
  * @prepare:                   hw_update_data

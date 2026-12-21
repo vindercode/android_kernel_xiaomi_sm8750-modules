@@ -19,6 +19,7 @@
 #include "cam_tfe_hw_intf.h"
 #include "cam_isp_packet_parser.h"
 #include "cam_tfe_hw_mgr.h"
+#include "cam_ife_hw_mgr.h"
 #include "cam_cdm_intf_api.h"
 #include "cam_cdm_util.h"
 #include "cam_packet_util.h"
@@ -5267,7 +5268,7 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 		hw_cmd_args->ctxt_to_hw_map;
 	struct cam_isp_hw_cmd_args *isp_hw_cmd_args = NULL;
 	struct cam_packet          *packet;
-	struct cam_tfe_comp_record_query *query_cmd;
+	struct cam_isp_comp_record_query *query_cmd;
 
 	if (!hw_mgr_priv || !cmd_args) {
 		CAM_ERR(CAM_ISP, "Invalid arguments");
@@ -5322,13 +5323,29 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 			isp_hw_cmd_args->u.last_cdm_done =
 				ctx->last_cdm_done_req;
 			break;
-		case CAM_ISP_HW_MGR_GET_BUS_COMP_GROUP:
-			query_cmd = (struct cam_tfe_comp_record_query *)
-				isp_hw_cmd_args->cmd_data;
-			memcpy(query_cmd->tfe_bus_comp_grp, ctx->tfe_bus_comp_grp,
-				sizeof(struct cam_tfe_hw_comp_record) *
-				CAM_TFE_BUS_COMP_NUM_MAX);
+		case CAM_ISP_HW_MGR_GET_BUS_COMP_GROUP: {
+			unsigned int group;
+
+			query_cmd = isp_hw_cmd_args->cmd_data;
+			if (!query_cmd || !query_cmd->vfe_bus_comp_grp ||
+			    !ctx->tfe_bus_comp_grp)
+				return -EINVAL;
+
+			static_assert(CAM_TFE_BUS_COMP_NUM_MAX <= CAM_IFE_BUS_COMP_NUM_MAX);
+			for (group = 0; group < CAM_TFE_BUS_COMP_NUM_MAX; group++) {
+				const struct cam_tfe_hw_comp_record *src =
+					&ctx->tfe_bus_comp_grp[group];
+				struct cam_isp_context_comp_record *dst =
+					&query_cmd->vfe_bus_comp_grp[group];
+
+				if (src->num_res > ARRAY_SIZE(dst->res_id))
+					return -EINVAL;
+				dst->num_res = src->num_res;
+				memcpy(dst->res_id, src->res_id,
+					src->num_res * sizeof(dst->res_id[0]));
+			}
 			break;
+		}
 		case CAM_ISP_HW_MGR_GET_SOF_TS:
 			rc = cam_tfe_mgr_cmd_get_sof_timestamp(ctx,
 				&isp_hw_cmd_args->u.sof_ts.curr,

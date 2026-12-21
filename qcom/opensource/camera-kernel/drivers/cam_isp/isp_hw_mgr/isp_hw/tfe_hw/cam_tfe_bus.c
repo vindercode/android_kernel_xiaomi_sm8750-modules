@@ -1840,7 +1840,7 @@ static int cam_tfe_bus_bufdone_bottom_half(
 {
 	struct cam_tfe_bus_common_data       *common_data;
 	struct cam_tfe_bus_tfe_out_data      *out_rsrc_data;
-	struct cam_isp_hw_event_info          evt_info;
+	struct cam_isp_hw_event_info          evt_info = {0};
 	struct cam_isp_resource_node         *out_rsrc = NULL;
 	struct cam_tfe_bus_comp_grp_data     *comp_rsrc_data;
 	struct cam_isp_hw_bufdone_event_info  bufdone_evt_info = {0};
@@ -1861,6 +1861,7 @@ static int cam_tfe_bus_bufdone_bottom_half(
 			bus_priv->common_data.comp_done_shift)) {
 			out_rsrc = comp_rsrc_data->out_rsrc[0];
 			out_rsrc_data = out_rsrc->res_priv;
+			evt_info.hw_type = CAM_ISP_HW_TYPE_TFE;
 			evt_info.res_type = out_rsrc->res_type;
 			evt_info.hw_idx = out_rsrc->hw_intf->hw_idx;
 			evt_info.res_id = out_rsrc->res_id;

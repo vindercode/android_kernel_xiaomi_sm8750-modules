@@ -2028,6 +2028,23 @@ static int __cam_isp_ctx_handle_buf_done_for_req_list(
 	return rc;
 }
 
+static struct cam_isp_context_comp_record *cam_isp_ctx_get_comp_group(
+	struct cam_isp_context *ctx_isp, const struct cam_isp_hw_done_event_data *done)
+{
+	uint32_t group = done->comp_group_id;
+
+	if (done->hw_type == CAM_ISP_HW_TYPE_SFE) {
+		if (ctx_isp->sfe_bus_comp_grp && group < CAM_SFE_BUS_COMP_NUM_MAX)
+			return &ctx_isp->sfe_bus_comp_grp[group];
+	} else if (ctx_isp->vfe_bus_comp_grp && group < CAM_IFE_BUS_COMP_NUM_MAX) {
+		return &ctx_isp->vfe_bus_comp_grp[group];
+	}
+
+	CAM_ERR_RATE_LIMIT(CAM_ISP, "No completion group %u for hardware type %u",
+		group, done->hw_type);
+	return NULL;
+}
+
 static int __cam_isp_ctx_handle_buf_done_for_request(
 	struct cam_isp_context *ctx_isp,
 	struct cam_ctx_request  *req,
@@ -2068,16 +2085,10 @@ static int __cam_isp_ctx_handle_buf_done_for_request(
 		return 0;
 	}
 
-	if (done->hw_type == CAM_ISP_HW_TYPE_SFE)
-		comp_grp = &ctx_isp->sfe_bus_comp_grp[done->comp_group_id];
-	else
-		comp_grp = &ctx_isp->vfe_bus_comp_grp[done->comp_group_id];
+	comp_grp = cam_isp_ctx_get_comp_group(ctx_isp, done);
 
-	if (!comp_grp) {
-		CAM_ERR(CAM_ISP, "comp_grp is NULL");
-		rc = -EINVAL;
-		return rc;
-	}
+	if (!comp_grp)
+		return -EINVAL;
 
 	if (i == req_isp->num_fence_map_out) {
 		for (j = 0; j < comp_grp->num_res; j++) {
@@ -2470,16 +2481,10 @@ static int __cam_isp_ctx_handle_buf_done_for_request_verify_addr(
 		}
 	}
 
-	if (done->hw_type == CAM_ISP_HW_TYPE_SFE)
-		comp_grp = &ctx_isp->sfe_bus_comp_grp[done->comp_group_id];
-	else
-		comp_grp = &ctx_isp->vfe_bus_comp_grp[done->comp_group_id];
+	comp_grp = cam_isp_ctx_get_comp_group(ctx_isp, done);
 
-	if (!comp_grp) {
-		CAM_ERR(CAM_ISP, "comp_grp is NULL");
-		rc = -EINVAL;
-		return rc;
-	}
+	if (!comp_grp)
+		return -EINVAL;
 
 	if (i == req_isp->num_fence_map_out) {
 		not_found = true;
@@ -2936,10 +2941,9 @@ static void __cam_isp_ctx_buf_done_match_req(
 
 	req_isp = (struct cam_isp_ctx_req *) req->req_priv;
 
-	if (done->hw_type == CAM_ISP_HW_TYPE_SFE)
-		comp_grp = &ctx_isp->sfe_bus_comp_grp[done->comp_group_id];
-	else
-		comp_grp = &ctx_isp->vfe_bus_comp_grp[done->comp_group_id];
+	comp_grp = cam_isp_ctx_get_comp_group(ctx_isp, done);
+	if (!comp_grp)
+		return;
 
 	for (i = 0; i < req_isp->num_fence_map_out; i++) {
 		cmp_addr = cam_smmu_is_expanded_memory() ? CAM_36BIT_INTF_GET_IOVA_BASE(
@@ -8117,12 +8121,51 @@ end:
 	return rc;
 }
 
+static void cam_isp_ctx_free_comp_groups(struct cam_isp_context *ctx_isp)
+{
+	CAM_MEM_FREE(ctx_isp->vfe_bus_comp_grp);
+	CAM_MEM_FREE(ctx_isp->sfe_bus_comp_grp);
+	ctx_isp->vfe_bus_comp_grp = NULL;
+	ctx_isp->sfe_bus_comp_grp = NULL;
+}
+
+static int cam_isp_ctx_query_comp_groups(struct cam_context *ctx,
+	struct cam_isp_context *ctx_isp, const struct cam_hw_acquire_args *param)
+{
+	struct cam_isp_comp_record_query query = {0};
+	struct cam_isp_hw_cmd_args isp_cmd = {
+		.cmd_type = CAM_ISP_HW_MGR_GET_BUS_COMP_GROUP,
+		.cmd_data = &query,
+	};
+	struct cam_hw_cmd_args hw_cmd = {
+		.ctxt_to_hw_map = param->ctxt_to_hw_map,
+		.cmd_type = CAM_HW_MGR_CMD_INTERNAL,
+		.u.internal_args = &isp_cmd,
+	};
+
+	ctx_isp->vfe_bus_comp_grp = CAM_MEM_ZALLOC_ARRAY(CAM_IFE_BUS_COMP_NUM_MAX,
+		sizeof(*ctx_isp->vfe_bus_comp_grp), GFP_KERNEL);
+	if (!ctx_isp->vfe_bus_comp_grp)
+		return -ENOMEM;
+
+	if (param->op_flags & CAM_IFE_CTX_SFE_EN) {
+		ctx_isp->sfe_bus_comp_grp = CAM_MEM_ZALLOC_ARRAY(CAM_SFE_BUS_COMP_NUM_MAX,
+			sizeof(*ctx_isp->sfe_bus_comp_grp), GFP_KERNEL);
+		if (!ctx_isp->sfe_bus_comp_grp)
+			return -ENOMEM;
+	}
+
+	query.vfe_bus_comp_grp = ctx_isp->vfe_bus_comp_grp;
+	query.sfe_bus_comp_grp = ctx_isp->sfe_bus_comp_grp;
+	return ctx->hw_mgr_intf->hw_cmd(ctx->hw_mgr_intf->hw_mgr_priv, &hw_cmd);
+}
+
 static int __cam_isp_ctx_acquire_dev_in_available(struct cam_context *ctx,
 	struct cam_acquire_dev_cmd_unified *cmd)
 {
 	int rc = 0;
 	int i;
-	struct cam_hw_acquire_args       param;
+	struct cam_hw_acquire_args       param = {0};
 	struct cam_isp_resource         *isp_res = NULL;
 	struct cam_create_dev_hdl        req_hdl_param;
 	struct cam_hw_release_args       release;
@@ -8183,7 +8226,6 @@ static int __cam_isp_ctx_acquire_dev_in_available(struct cam_context *ctx,
 		goto free_res;
 	}
 
-	memset(&param, 0, sizeof(param));
 	param.context_data = ctx;
 	param.event_cb = ctx->irq_cb_intf;
 	param.sec_pf_evt_cb = cam_context_dump_pf_info;
@@ -8205,6 +8247,10 @@ static int __cam_isp_ctx_acquire_dev_in_available(struct cam_context *ctx,
 			ctx->ctx_id, ctx->link_hdl);
 		goto free_res;
 	}
+
+	rc = cam_isp_ctx_query_comp_groups(ctx, ctx_isp, &param);
+	if (rc)
+		goto free_hw;
 
 	/* Query the context has rdi only resource */
 	hw_cmd_args.ctxt_to_hw_map = param.ctxt_to_hw_map;
@@ -8303,10 +8349,11 @@ get_dev_handle:
 	return rc;
 
 free_hw:
-	release.ctxt_to_hw_map = ctx_isp->hw_ctx;
-	if (ctx_isp->hw_acquired)
-		ctx->hw_mgr_intf->hw_release(ctx->hw_mgr_intf->hw_mgr_priv,
-			&release);
+	release.ctxt_to_hw_map = param.ctxt_to_hw_map;
+	release.active_req = false;
+	if (release.ctxt_to_hw_map)
+		ctx->hw_mgr_intf->hw_release(ctx->hw_mgr_intf->hw_mgr_priv, &release);
+	cam_isp_ctx_free_comp_groups(ctx_isp);
 	ctx_isp->hw_ctx = NULL;
 	ctx_isp->hw_acquired = false;
 free_res:
@@ -8400,6 +8447,10 @@ static int __cam_isp_ctx_acquire_hw_v1(struct cam_context *ctx,
 	ctx_isp->support_consumed_addr =
 		(param.op_flags & CAM_IFE_CTX_CONSUME_ADDR_EN);
 
+	rc = cam_isp_ctx_query_comp_groups(ctx, ctx_isp, &param);
+	if (rc)
+		goto free_hw;
+
 	/* Query the context has rdi only resource */
 	hw_cmd_args.ctxt_to_hw_map = param.ctxt_to_hw_map;
 	hw_cmd_args.cmd_type = CAM_HW_MGR_CMD_INTERNAL;
@@ -8467,8 +8518,10 @@ static int __cam_isp_ctx_acquire_hw_v1(struct cam_context *ctx,
 	return rc;
 
 free_hw:
-	release.ctxt_to_hw_map = ctx_isp->hw_ctx;
+	release.ctxt_to_hw_map = param.ctxt_to_hw_map;
+	release.active_req = false;
 	ctx->hw_mgr_intf->hw_release(ctx->hw_mgr_intf->hw_mgr_priv, &release);
+	cam_isp_ctx_free_comp_groups(ctx_isp);
 	ctx_isp->hw_ctx = NULL;
 	ctx_isp->hw_acquired = false;
 free_res:
@@ -8582,7 +8635,6 @@ static int __cam_isp_ctx_acquire_hw_v2(struct cam_context *ctx,
 	struct cam_hw_cmd_args           hw_cmd_args;
 	struct cam_isp_hw_cmd_args       isp_hw_cmd_args;
 	struct cam_isp_acquire_hw_info  *acquire_hw_info = NULL;
-	struct cam_isp_comp_record_query query_cmd;
 	struct cam_req_mgr_notify_msg    msg = {0};
 
 	if (!ctx->hw_mgr_intf) {
@@ -8680,41 +8732,9 @@ static int __cam_isp_ctx_acquire_hw_v2(struct cam_context *ctx,
 	ctx_isp->sfe_en =
 		(param.op_flags & CAM_IFE_CTX_SFE_EN);
 
-	/* Query the context bus comp group information */
-	ctx_isp->vfe_bus_comp_grp = CAM_MEM_ZALLOC_ARRAY(CAM_IFE_BUS_COMP_NUM_MAX,
-		sizeof(struct cam_isp_context_comp_record), GFP_KERNEL);
-	if (!ctx_isp->vfe_bus_comp_grp) {
-		CAM_ERR(CAM_CTXT, "%s[%d] no memory for vfe_bus_comp_grp",
-			ctx->dev_name, ctx->ctx_id);
-		rc = -ENOMEM;
-		goto end;
-	}
-
-	if (param.op_flags & CAM_IFE_CTX_SFE_EN) {
-		ctx_isp->sfe_bus_comp_grp = CAM_MEM_ZALLOC_ARRAY(CAM_SFE_BUS_COMP_NUM_MAX,
-			sizeof(struct cam_isp_context_comp_record), GFP_KERNEL);
-		if (!ctx_isp->sfe_bus_comp_grp) {
-			CAM_ERR(CAM_CTXT, "%s[%d] no memory for sfe_bus_comp_grp",
-				ctx->dev_name, ctx->ctx_id);
-			rc = -ENOMEM;
-			goto end;
-		}
-	}
-
-	query_cmd.vfe_bus_comp_grp = ctx_isp->vfe_bus_comp_grp;
-	if (ctx_isp->sfe_bus_comp_grp)
-		query_cmd.sfe_bus_comp_grp = ctx_isp->sfe_bus_comp_grp;
-	hw_cmd_args.ctxt_to_hw_map = param.ctxt_to_hw_map;
-	hw_cmd_args.cmd_type = CAM_HW_MGR_CMD_INTERNAL;
-	isp_hw_cmd_args.cmd_type = CAM_ISP_HW_MGR_GET_BUS_COMP_GROUP;
-	isp_hw_cmd_args.cmd_data = &query_cmd;
-	hw_cmd_args.u.internal_args = (void *)&isp_hw_cmd_args;
-	rc = ctx->hw_mgr_intf->hw_cmd(ctx->hw_mgr_intf->hw_mgr_priv,
-		&hw_cmd_args);
-	if (rc) {
-		CAM_ERR(CAM_ISP, "HW command failed");
+	rc = cam_isp_ctx_query_comp_groups(ctx, ctx_isp, &param);
+	if (rc)
 		goto free_hw;
-	}
 
 	/* Query the context has rdi only resource */
 	hw_cmd_args.ctxt_to_hw_map = param.ctxt_to_hw_map;
@@ -8830,8 +8850,10 @@ static int __cam_isp_ctx_acquire_hw_v2(struct cam_context *ctx,
 	return rc;
 
 free_hw:
-	release.ctxt_to_hw_map = ctx_isp->hw_ctx;
+	release.ctxt_to_hw_map = param.ctxt_to_hw_map;
+	release.active_req = false;
 	ctx->hw_mgr_intf->hw_release(ctx->hw_mgr_intf->hw_mgr_priv, &release);
+	cam_isp_ctx_free_comp_groups(ctx_isp);
 	ctx_isp->hw_ctx = NULL;
 	ctx_isp->hw_acquired = false;
 free_res:
