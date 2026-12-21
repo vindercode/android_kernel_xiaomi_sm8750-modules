@@ -19,6 +19,7 @@
 #include "camera_main.h"
 #include "cam_context_utils.h"
 #include "cam_mem_mgr_api.h"
+#include "cam_req_mgr_dev.h"
 
 #define CAM_CRE_DEV_NAME "cam-cre"
 

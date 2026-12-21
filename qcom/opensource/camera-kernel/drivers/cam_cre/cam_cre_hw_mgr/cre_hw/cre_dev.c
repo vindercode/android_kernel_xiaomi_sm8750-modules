@@ -22,6 +22,7 @@
 #include "cam_smmu_api.h"
 #include "camera_main.h"
 #include "cam_mem_mgr_api.h"
+#include "cam_req_mgr_dev.h"
 
 static struct cam_cre_hw_intf_data cam_cre_dev_list[CRE_DEV_MAX];
 static struct cam_cre_device_hw_info cre_hw_info;
