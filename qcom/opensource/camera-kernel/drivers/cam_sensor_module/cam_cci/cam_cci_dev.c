@@ -720,6 +720,12 @@ static int cam_cci_component_bind(struct device *dev,
 		goto cci_no_resource;
 	}
 
+	if (soc_info->index >= MAX_CCI) {
+		CAM_ERR(CAM_CCI, "Invalid CCI index: %d", soc_info->index);
+		rc = -EINVAL;
+		goto cci_release_soc;
+	}
+
 	new_cci_dev->v4l2_dev_str.internal_ops =
 		&cci_subdev_intern_ops;
 	new_cci_dev->v4l2_dev_str.ops =
@@ -737,18 +743,9 @@ static int cam_cci_component_bind(struct device *dev,
 	rc = cam_register_subdev(&(new_cci_dev->v4l2_dev_str));
 	if (rc < 0) {
 		CAM_ERR(CAM_CCI, "Fail with cam_register_subdev rc: %d", rc);
-		goto cci_no_resource;
+		goto cci_release_soc;
 	}
 
-	platform_set_drvdata(pdev, &(new_cci_dev->v4l2_dev_str.sd));
-	v4l2_set_subdevdata(&new_cci_dev->v4l2_dev_str.sd, new_cci_dev);
-	if (soc_info->index >= MAX_CCI) {
-		CAM_ERR(CAM_CCI, "Invalid index: %d max supported:%d",
-			soc_info->index, MAX_CCI-1);
-		goto cci_no_resource;
-	}
-
-	g_cci_subdev[soc_info->index] = &new_cci_dev->v4l2_dev_str.sd;
 	mutex_init(&(new_cci_dev->init_mutex));
 	CAM_DBG(CAM_CCI, "Device Type :%d", soc_info->index);
 
@@ -766,6 +763,8 @@ static int cam_cci_component_bind(struct device *dev,
 	CAM_DBG(CAM_CCI, "CPAS registration successful handle=%d",
 		cpas_parms.client_handle);
 	new_cci_dev->cpas_handle = cpas_parms.client_handle;
+	platform_set_drvdata(pdev, &new_cci_dev->v4l2_dev_str.sd);
+	g_cci_subdev[soc_info->index] = &new_cci_dev->v4l2_dev_str.sd;
 
 	rc = cam_cci_create_debugfs_entry(new_cci_dev);
 	if (rc) {
@@ -782,6 +781,8 @@ static int cam_cci_component_bind(struct device *dev,
 
 cci_unregister_subdev:
 	cam_unregister_subdev(&(new_cci_dev->v4l2_dev_str));
+cci_release_soc:
+	cam_cci_soc_remove(pdev, new_cci_dev);
 cci_no_resource:
 	devm_kfree(&pdev->dev, new_cci_dev);
 	return rc;
@@ -807,11 +808,8 @@ static void cam_cci_component_unbind(struct device *dev,
 		return;
 	}
 
-	if (!cci_dev) {
-		CAM_ERR(CAM_CCI, "cci_dev NULL");
-		return;
-	}
-
+	g_cci_subdev[cci_dev->soc_info.index] = NULL;
+	platform_set_drvdata(pdev, NULL);
 	cam_cpas_unregister_client(cci_dev->cpas_handle);
 	debugfs_root = NULL;
 	cam_cci_soc_remove(pdev, cci_dev);
