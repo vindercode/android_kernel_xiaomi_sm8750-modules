@@ -1795,7 +1795,7 @@ void cam_tfe_cam_cdm_callback(uint32_t handle, void *userdata,
 			if (rc) {
 				CAM_ERR_RATE_LIMIT(CAM_ISP, "Failed to get mem_hdl:0x%x, rc=%d",
 					ctx->last_submit_bl_cmd.cmd[i].mem_handle, rc);
-				return rc;
+				return;
 			}
 			if (((size_t)ctx->last_submit_bl_cmd.cmd[i].offset >= len) ||
 				((size_t)ctx->last_submit_bl_cmd.cmd[i].input_len) >
@@ -1804,7 +1804,7 @@ void cam_tfe_cam_cdm_callback(uint32_t handle, void *userdata,
 					len, ctx->last_submit_bl_cmd.cmd[i].input_len,
 					ctx->last_submit_bl_cmd.cmd[i].offset);
 				cam_mem_put_cpu_buf(ctx->last_submit_bl_cmd.cmd[i].mem_handle);
-				return -EINVAL;
+				return;
 			}
 
 			buf_start = (uint32_t *)((uint8_t *) buf_addr +
