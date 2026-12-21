@@ -1880,7 +1880,7 @@ static int cam_tfe_bus_bufdone_bottom_half(
 		}
 
 		evt_payload->bus_irq_val[0] &=
-			BIT(comp_rsrc_data->comp_grp_id +
+			~BIT(comp_rsrc_data->comp_grp_id +
 			bus_priv->common_data.comp_done_shift);
 	}
 
