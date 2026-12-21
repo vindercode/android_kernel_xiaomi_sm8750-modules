@@ -7,6 +7,7 @@
 #include "cam_cci_dev.h"
 #include "cam_cci_core.h"
 #include "linux/interrupt.h"
+#include <linux/of.h>
 #include "uapi/linux/sched/types.h"
 #include "linux/sched/types.h"
 
@@ -446,6 +447,10 @@ int cam_cci_parse_dt_info(struct platform_device *pdev,
 			return -EINVAL;
 		}
 		disable_irq(soc_info->irq_num[i]);
+		/* Ravelin uses the IRQ core's FIFO priority for both CCI threads. */
+		if (of_machine_is_compatible("qcom,ravelin"))
+			continue;
+
 		desc = irq_to_desc(soc_info->irq_num[i]);
 		if (!desc) {
 			CAM_WARN(CAM_CCI,
