@@ -1071,7 +1071,7 @@ static int sde_rotator_worker(void *data)
  */
 static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 {
-	int i, size, ret = 0;
+	int i, size, ret;
 	char name[32];
 	size = sizeof(struct sde_rot_queue) * mgr->queue_count;
 	mgr->commitq = devm_kzalloc(mgr->device, size, GFP_KERNEL);
@@ -1086,9 +1086,9 @@ static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 		mgr->commitq[i].rot_thread = kthread_run(sde_rotator_worker,
 				&mgr->commitq[i].rot_kw, name);
 		if (IS_ERR(mgr->commitq[i].rot_thread)) {
-			ret = -EPERM;
+			ret = PTR_ERR(mgr->commitq[i].rot_thread);
 			mgr->commitq[i].rot_thread = NULL;
-			break;
+			return ret;
 		}
 
 		/* timeline not used */
@@ -1108,15 +1108,15 @@ static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 		mgr->doneq[i].rot_thread = kthread_run(sde_rotator_worker,
 				&mgr->doneq[i].rot_kw, name);
 		if (IS_ERR(mgr->doneq[i].rot_thread)) {
-			ret = -EPERM;
+			ret = PTR_ERR(mgr->doneq[i].rot_thread);
 			mgr->doneq[i].rot_thread = NULL;
-			break;
+			return ret;
 		}
 
 		/* timeline not used */
 		mgr->doneq[i].timeline = NULL;
 	}
-	return ret;
+	return 0;
 }
 
 static void sde_rotator_deinit_queue(struct sde_rot_mgr *mgr)
@@ -3186,6 +3186,7 @@ int sde_rotator_core_init(struct sde_rot_mgr **pmgr,
 	return 0;
 
 error_init_queue:
+	sde_rotator_deinit_queue(mgr);
 	mgr->ops_hw_destroy(mgr);
 error_hw_init:
 error_map_hw_ops:
