@@ -142,6 +142,7 @@ static int cam_tfe_mgr_handle_reg_dump(struct cam_tfe_hw_mgr_ctx *ctx,
 	void *soc_dump_args,
 	bool user_triggered_dump)
 {
+	struct cam_hw_soc_skip_dump_args skip_dump_args = {0};
 	int rc = -EINVAL, i;
 	uintptr_t cpu_addr = 0;
 	size_t    buf_size = 0;
@@ -192,6 +193,7 @@ static int cam_tfe_mgr_handle_reg_dump(struct cam_tfe_hw_mgr_ctx *ctx,
 				ctx->applied_req_id,
 				cam_tfe_mgr_regspace_data_cb,
 				soc_dump_args,
+				&skip_dump_args,
 				user_triggered_dump, cpu_addr, buf_size);
 			if (rc) {
 				CAM_ERR(CAM_ISP,
