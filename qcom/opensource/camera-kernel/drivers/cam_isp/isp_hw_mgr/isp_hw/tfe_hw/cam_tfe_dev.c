@@ -35,8 +35,13 @@ static int cam_tfe_component_bind(struct device *dev,
 		goto end;
 	}
 
-	of_property_read_u32(pdev->dev.of_node,
+	rc = of_property_read_u32(pdev->dev.of_node,
 		"cell-index", &tfe_hw_intf->hw_idx);
+	if (rc || tfe_hw_intf->hw_idx >= CAM_TFE_HW_NUM_MAX) {
+		CAM_ERR(CAM_ISP, "Invalid TFE cell-index");
+		rc = -EINVAL;
+		goto free_tfe_hw_intf;
+	}
 
 	tfe_hw = CAM_MEM_ZALLOC(sizeof(struct cam_hw_info), GFP_KERNEL);
 	if (!tfe_hw) {
@@ -105,13 +110,7 @@ static int cam_tfe_component_bind(struct device *dev,
 	spin_lock_init(&tfe_hw->hw_lock);
 	init_completion(&tfe_hw->hw_complete);
 
-	if (tfe_hw_intf->hw_idx < CAM_TFE_HW_NUM_MAX)
-		cam_tfe_hw_list[tfe_hw_intf->hw_idx].hw_intf = tfe_hw_intf;
-	else {
-		CAM_ERR(CAM_ISP, "HW index:%d is wrong max HW idx:%d",
-			tfe_hw_intf->hw_idx, CAM_TFE_HW_NUM_MAX);
-		goto deinit_soc;
-	}
+	cam_tfe_hw_list[tfe_hw_intf->hw_idx].hw_intf = tfe_hw_intf;
 
 	tfe_soc_priv = tfe_hw->soc_info.soc_private;
 	cam_tfe_hw_list[tfe_hw_intf->hw_idx].num_hw_pid = tfe_soc_priv->num_pid;
@@ -132,6 +131,7 @@ deinit_soc:
 free_core_info:
 	CAM_MEM_FREE(tfe_hw->core_info);
 free_tfe_hw:
+	platform_set_drvdata(pdev, NULL);
 	CAM_MEM_FREE(tfe_hw);
 free_tfe_hw_intf:
 	CAM_MEM_FREE(tfe_hw_intf);
@@ -157,6 +157,7 @@ static void cam_tfe_component_unbind(struct device *dev,
 	CAM_DBG(CAM_ISP, "type %d index %d",
 		tfe_hw_intf->hw_type, tfe_hw_intf->hw_idx);
 
+	platform_set_drvdata(pdev, NULL);
 	if (tfe_hw_intf->hw_idx < CAM_TFE_HW_NUM_MAX)
 		cam_tfe_hw_list[tfe_hw_intf->hw_idx].hw_intf = NULL;
 
