@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Fingerprint display interface adapted from Xiaomi mi_disp_file,
- * mi_disp_feature and mi_disp_lhbm.
+ * Mist panel and fingerprint interfaces adapted from Xiaomi mi_disp_file,
+ * mi_disp_feature, mi_disp_lhbm, mi_disp_sysfs and mi_dsi_display.
  *
  * Copyright (c) 2020, The Linux Foundation. All rights reserved.
  * Copyright (c) 2020 XiaoMi, Inc. All rights reserved.
@@ -17,6 +17,8 @@
 #include <linux/of.h>
 #include <linux/poll.h>
 #include <linux/slab.h>
+#include <linux/string.h>
+#include <linux/sysfs.h>
 #include <linux/workqueue.h>
 
 #include "dsi_panel.h"
@@ -271,9 +273,25 @@ static const struct file_operations fod_fops = {
 	.poll = fod_poll,
 };
 
+static ssize_t panel_info_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	const struct device_node *node = dev_get_drvdata(dev);
+	const char *sep = strrchr(node->name, ',');
+
+	/* Xiaomi's calibration files use the panel node name without the vendor prefix. */
+	return sysfs_emit(buf, "panel_name=%s\n", sep ? sep + 1 : node->name);
+}
+static DEVICE_ATTR_RO(panel_info);
+
+static struct attribute *mist_panel_attrs[] = {
+	&dev_attr_panel_info.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(mist_panel);
+
 int dsi_mist_fod_register(struct dsi_panel *panel)
 {
-	struct device *dev;
+	struct device *dev, *panel_dev;
 	u32 frames;
 	int rc;
 
@@ -315,13 +333,22 @@ int dsi_mist_fod_register(struct dsi_panel *panel)
 	dev = device_create(fod_class, NULL, fod_devt, NULL, "disp_feature");
 	if (IS_ERR(dev)) {
 		rc = PTR_ERR(dev);
-		cdev_del(fod_cdev);
-		goto free_region;
+		goto del_cdev;
+	}
+
+	panel_dev = device_create_with_groups(fod_class, dev, 0, panel->panel_of_node,
+					      mist_panel_groups, "disp-DSI-0");
+	if (IS_ERR(panel_dev)) {
+		rc = PTR_ERR(panel_dev);
+		device_destroy(fod_class, fod_devt);
+		goto del_cdev;
 	}
 	delay_frames = frames;
 	WRITE_ONCE(fod_panel, panel);
 	goto out;
 
+del_cdev:
+	cdev_del(fod_cdev);
 free_region:
 	unregister_chrdev_region(fod_devt, 1);
 destroy_class:
@@ -352,6 +379,7 @@ void dsi_mist_fod_unregister(struct dsi_panel *panel)
 	}
 	spin_unlock(&event_lock);
 
+	device_destroy(fod_class, 0);
 	device_destroy(fod_class, fod_devt);
 	cdev_del(fod_cdev);
 	unregister_chrdev_region(fod_devt, 1);
