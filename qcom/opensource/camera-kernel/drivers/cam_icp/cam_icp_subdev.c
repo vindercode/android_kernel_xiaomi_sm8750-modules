@@ -42,7 +42,6 @@
 
 struct cam_icp_subdev {
 	struct cam_subdev sd;
-	struct cam_node *node;
 	struct cam_context ctx[CAM_ICP_CTX_MAX];
 	struct cam_icp_context ctx_icp[CAM_ICP_CTX_MAX];
 	struct mutex icp_lock;
@@ -272,8 +271,10 @@ const struct v4l2_subdev_internal_ops cam_icp_subdev_internal_ops = {
 
 static inline void cam_icp_subdev_clean_up(uint32_t device_idx)
 {
+	mutex_lock(&g_dev_lock);
 	CAM_MEM_FREE(g_icp_dev[device_idx]);
 	g_icp_dev[device_idx] = NULL;
+	mutex_unlock(&g_dev_lock);
 }
 
 static int cam_icp_component_bind(struct device *dev,
@@ -322,21 +323,19 @@ static int cam_icp_component_bind(struct device *dev,
 		CAM_ERR(CAM_ICP,
 			"Invalid device index: %u for pdev: %s, ICP device for this idx is already bound",
 			device_idx, pdev->name);
-		rc = -EBADSLT;
 		mutex_unlock(&g_dev_lock);
-		goto probe_fail;
+		return -EBADSLT;
 	}
-	mutex_unlock(&g_dev_lock);
 
 	icp_dev = CAM_MEM_ZALLOC(sizeof(struct cam_icp_subdev), GFP_KERNEL);
 	if (!icp_dev) {
 		CAM_ERR(CAM_ICP,
 			"Unable to allocate memory for icp device:%s size:%llu",
 			pdev->name, sizeof(struct cam_icp_subdev));
+		mutex_unlock(&g_dev_lock);
 		return -ENOMEM;
 	}
 
-	mutex_lock(&g_dev_lock);
 	g_icp_dev[device_idx] = icp_dev;
 	mutex_unlock(&g_dev_lock);
 
@@ -399,8 +398,9 @@ ctx_fail:
 		cam_icp_context_deinit(&icp_dev->ctx_icp[i]);
 	cam_icp_hw_mgr_deinit(device_idx);
 hw_init_fail:
-	cam_node_deinit(icp_dev->node);
+	platform_set_drvdata(pdev, NULL);
 	cam_subdev_remove(&icp_dev->sd);
+	mutex_destroy(&icp_dev->icp_lock);
 probe_fail:
 	cam_icp_subdev_clean_up(device_idx);
 	return rc;
@@ -443,7 +443,7 @@ static void cam_icp_component_unbind(struct device *dev,
 		cam_icp_context_deinit(&icp_dev->ctx_icp[i]);
 
 	cam_icp_hw_mgr_deinit(device_idx);
-	cam_node_deinit(icp_dev->node);
+	platform_set_drvdata(pdev, NULL);
 	cam_subdev_remove(&icp_dev->sd);
 	mutex_destroy(&icp_dev->icp_lock);
 	cam_icp_subdev_clean_up(device_idx);
