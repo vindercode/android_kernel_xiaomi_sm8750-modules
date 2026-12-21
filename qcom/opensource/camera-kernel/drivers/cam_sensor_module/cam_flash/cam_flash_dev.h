@@ -8,6 +8,7 @@
 #define _CAM_FLASH_DEV_H_
 
 #include <linux/leds.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/delay.h>
 #include <linux/io.h>
@@ -154,6 +155,11 @@ struct cam_flash_private_soc {
 	uint32_t     torch_max_current[CAM_FLASH_MAX_LED_TRIGGERS];
 	bool         is_wled_flash;
 	uint32_t     flash_type;
+	struct pinctrl *pinctrl;
+	struct pinctrl_state *flash_on;
+	struct pinctrl_state *flash_off;
+	struct pinctrl_state *torch_on;
+	struct pinctrl_state *torch_off;
 };
 
 struct cam_flash_func_tbl {

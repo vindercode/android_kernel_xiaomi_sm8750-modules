@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2025, Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
 #include <linux/module.h>
@@ -382,6 +382,25 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 	soc_private = (struct cam_flash_private_soc *)
 		flash_ctrl->soc_info.soc_private;
 
+	if (soc_private->pinctrl) {
+		struct pinctrl_state *mode;
+		int rc;
+
+		if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW)
+			mode = soc_private->flash_off;
+		else if (op == CAMERA_SENSOR_FLASH_OP_FIREHIGH)
+			mode = soc_private->flash_on;
+		else
+			return -EOPNOTSUPP;
+
+		rc = pinctrl_select_state(soc_private->pinctrl, mode);
+		if (!rc)
+			rc = pinctrl_select_state(soc_private->pinctrl, soc_private->torch_on);
+		if (rc)
+			pinctrl_select_state(soc_private->pinctrl, soc_private->torch_off);
+		return rc;
+	}
+
 	if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW) {
 		for (i = 0; i < flash_ctrl->torch_num_sources; i++) {
 			if (flash_ctrl->torch_trigger[i]) {
@@ -456,10 +475,16 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 
 int cam_flash_off(struct cam_flash_ctrl *flash_ctrl)
 {
+	struct cam_flash_private_soc *pins;
+
 	if (!flash_ctrl) {
 		CAM_ERR(CAM_FLASH, "Flash control Null");
 		return -EINVAL;
 	}
+	pins = flash_ctrl->soc_info.soc_private;
+	if (pins && pins->pinctrl)
+		return pinctrl_select_state(pins->pinctrl, pins->torch_off);
+
 	CAM_DBG(CAM_FLASH, "Flash OFF Triggered");
 	if (flash_ctrl->switch_trigger)
 		cam_res_mgr_led_trigger_event(flash_ctrl->switch_trigger,
@@ -1711,6 +1736,11 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_QUERYCURR: {
 			int query_curr_ma = 0;
+
+			if (soc_private->pinctrl) {
+				rc = -EOPNOTSUPP;
+				break;
+			}
 
 			if (remain_len < sizeof(struct cam_flash_query_curr)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");

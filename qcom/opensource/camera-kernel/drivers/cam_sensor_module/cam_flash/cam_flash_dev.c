@@ -127,6 +127,9 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 			(fctrl->flash_state == CAM_FLASH_STATE_START))
 			fctrl->func_tbl.flush_req(fctrl, FLUSH_ALL, 0);
 
+		if (soc_private->pinctrl && cam_flash_off(fctrl))
+			CAM_ERR(CAM_FLASH, "Failed to turn off flash on release");
+
 		if (cam_flash_release_dev(fctrl))
 			CAM_WARN(CAM_FLASH,
 				"Failed in destroying the device Handle");
@@ -476,8 +479,9 @@ static int cam_flash_component_bind(struct device *dev,
 	rc = cam_flash_get_dt_data(fctrl, &fctrl->soc_info);
 	if (rc) {
 		CAM_ERR(CAM_FLASH, "cam_flash_get_dt_data failed with %d", rc);
+		platform_set_drvdata(pdev, NULL);
 		CAM_MEM_FREE(fctrl);
-		return -EINVAL;
+		return rc;
 	}
 
 	if (of_find_property(pdev->dev.of_node, "cci-master", NULL)) {

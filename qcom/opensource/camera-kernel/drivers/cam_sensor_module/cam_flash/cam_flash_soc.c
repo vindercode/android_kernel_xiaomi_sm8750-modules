@@ -271,6 +271,33 @@ static int32_t cam_get_source_node_info(
 }
 #endif
 
+static int cam_flash_get_pins(struct cam_hw_soc_info *soc_info)
+{
+	struct cam_flash_private_soc *pins = soc_info->soc_private;
+
+	pins->pinctrl = devm_pinctrl_get(soc_info->dev);
+	if (IS_ERR(pins->pinctrl))
+		return PTR_ERR(pins->pinctrl);
+
+	pins->flash_on = pinctrl_lookup_state(pins->pinctrl, "cam_flash_on");
+	if (IS_ERR(pins->flash_on))
+		return PTR_ERR(pins->flash_on);
+
+	pins->flash_off = pinctrl_lookup_state(pins->pinctrl, "cam_flash_off");
+	if (IS_ERR(pins->flash_off))
+		return PTR_ERR(pins->flash_off);
+
+	pins->torch_on = pinctrl_lookup_state(pins->pinctrl, "cam_torch_on");
+	if (IS_ERR(pins->torch_on))
+		return PTR_ERR(pins->torch_on);
+
+	pins->torch_off = pinctrl_lookup_state(pins->pinctrl, "cam_torch_off");
+	if (IS_ERR(pins->torch_off))
+		return PTR_ERR(pins->torch_off);
+
+	return pinctrl_select_state(pins->pinctrl, pins->torch_off);
+}
+
 int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 	struct cam_hw_soc_info *soc_info)
 {
@@ -305,6 +332,15 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 	if (rc) {
 		CAM_ERR(CAM_FLASH, "Get_dt_properties failed rc %d", rc);
 		goto free_soc_private;
+	}
+
+	if (of_property_match_string(of_node, "pinctrl-names", "cam_torch_on") >= 0 &&
+	    !of_property_present(of_node, "switch-source") &&
+	    !of_property_present(of_node, "cci-master")) {
+		rc = cam_flash_get_pins(soc_info);
+		if (rc)
+			goto free_soc_private;
+		return 0;
 	}
 
 #if __or(IS_ENABLED(CONFIG_LEDS_QPNP_FLASH_V2), \
