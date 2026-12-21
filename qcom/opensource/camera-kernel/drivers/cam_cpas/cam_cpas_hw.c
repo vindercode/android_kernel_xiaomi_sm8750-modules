@@ -3866,6 +3866,8 @@ static void *cam_cpas_user_dump_state_monitor_array_info(
 	struct cam_cpas_private_soc *soc_private =
 		(struct cam_cpas_private_soc *) cpas_hw->soc_info.soc_private;
 	struct cam_cpas *cpas_core = (struct cam_cpas *) cpas_hw->core_info;
+	const struct cam_cpas_smart_qos_info *smart_qos = soc_private->smart_qos_info;
+	uint32_t num_rt_wr_nius = smart_qos ? smart_qos->num_rt_wr_nius : 0;
 	struct cam_cpas_tree_node *niu_node;
 	uint8_t *dst;
 	uint32_t num_vcds = CAM_CPAS_MAX_CESTA_VCD_NUM, camnoc_idx, i;
@@ -3885,7 +3887,7 @@ static void *cam_cpas_user_dump_state_monitor_array_info(
 	*addr++ = monitor->applied_camnoc_clk.hw_client[2].low,
 	*addr++ = monitor->applied_ahb_level;
 	*addr++ = cpas_core->num_valid_camnoc;
-	*addr++ = soc_private->smart_qos_info->num_rt_wr_nius;
+	*addr++ = num_rt_wr_nius;
 	*addr++ = num_vcds;
 	*addr++ = cpas_core->num_axi_ports;
 
@@ -3932,8 +3934,8 @@ static void *cam_cpas_user_dump_state_monitor_array_info(
 		}
 	}
 
-	for (i = 0; i < soc_private->smart_qos_info->num_rt_wr_nius; i++) {
-		niu_node = soc_private->smart_qos_info->rt_wr_niu_node[i];
+	for (i = 0; i < num_rt_wr_nius; i++) {
+		niu_node = smart_qos->rt_wr_niu_node[i];
 		dst = (uint8_t *)addr;
 		hdr = (struct cam_common_hw_dump_header *)dst;
 		scnprintf(hdr->tag, CAM_COMMON_HW_DUMP_TAG_MAX_LEN, "%s:", niu_node->node_name);
@@ -3977,6 +3979,8 @@ static int cam_cpas_dump_state_monitor_array_info(
 	struct cam_cpas_private_soc *soc_private =
 		(struct cam_cpas_private_soc *) cpas_hw->soc_info.soc_private;
 	struct cam_cpas_monitor         *entry;
+	const struct cam_cpas_smart_qos_info *smart_qos = soc_private->smart_qos_info;
+	uint32_t num_rt_wr_nius = smart_qos ? smart_qos->num_rt_wr_nius : 0;
 	uint32_t monitor_idx;
 
 	state_head = atomic64_read(&cpas_core->monitor_head);
@@ -4030,7 +4034,7 @@ static int cam_cpas_dump_state_monitor_array_info(
 				min_len += sizeof(struct cam_common_hw_dump_header);
 		}
 
-		for (j = 0; j < soc_private->smart_qos_info->num_rt_wr_nius; j++)
+		for (j = 0; j < num_rt_wr_nius; j++)
 			min_len += sizeof(struct cam_common_hw_dump_header) +
 				CAM_CPAS_DUMP_NUM_WORDS_RT_WR_NIUS * sizeof(uint64_t);
 
