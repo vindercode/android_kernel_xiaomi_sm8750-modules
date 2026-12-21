@@ -4103,8 +4103,7 @@ static int cam_isp_tfe_blob_bw_limit_update(
 	struct cam_isp_tfe_wm_bw_limiter_config   *wm_bw_limit_cfg;
 	struct cam_kmd_buf_info               *kmd_buf_info;
 	struct cam_tfe_hw_mgr_ctx             *ctx = NULL;
-	struct cam_isp_hw_mgr_res             *hw_mgr_res;
-	struct cam_hw_intf                    *hw_intf = NULL;
+	struct cam_isp_resource_node          *res;
 	uint32_t                               res_id_out, i;
 	uint32_t                               total_used_bytes = 0;
 	uint32_t                               kmd_buf_remain_size;
@@ -4131,6 +4130,16 @@ static int cam_isp_tfe_blob_bw_limit_update(
 			"TFE", i, wm_bw_limit_cfg->res_type, wm_bw_limit_cfg->enable_limiter,
 			wm_bw_limit_cfg->counter_limit[0], wm_bw_limit_cfg->counter_limit[1]);
 
+		if (res_id_out >= CAM_TFE_HW_OUT_RES_MAX) {
+			CAM_ERR(CAM_ISP, "Invalid BW output 0x%x", wm_bw_limit_cfg->res_type);
+			return -EINVAL;
+		}
+
+		res = cam_isp_get_res_for_hw(&ctx->res_list_tfe_out[res_id_out],
+			blob_info->base_info->idx);
+		if (!res)
+			continue;
+
 		if ((kmd_buf_info->used_bytes
 			+ total_used_bytes) < kmd_buf_info->size) {
 			kmd_buf_remain_size = kmd_buf_info->size -
@@ -4147,13 +4156,7 @@ static int cam_isp_tfe_blob_bw_limit_update(
 		cmd_buf_addr = kmd_buf_info->cpu_addr +
 			(kmd_buf_info->used_bytes / 4) +
 			(total_used_bytes / 4);
-
-		hw_mgr_res = &ctx->res_list_tfe_out[res_id_out];
-
-		hw_intf = cam_tfe_hw_mgr_get_hw_intf(blob_info->base_info, ctx);
-		rc = cam_isp_add_cmd_buf_update(
-			hw_mgr_res->hw_res[blob_info->base_info->split_id],
-			hw_intf,
+		rc = cam_isp_add_cmd_buf_update(res, res->hw_intf,
 			blob_type,
 			CAM_ISP_HW_CMD_WM_BW_LIMIT_CONFIG,
 			(void *)cmd_buf_addr,
@@ -4163,7 +4166,7 @@ static int cam_isp_tfe_blob_bw_limit_update(
 		if (rc < 0) {
 			CAM_ERR(CAM_ISP,
 				"Failed to update %s BW limiter config for res:0x%x enable:%d [0x%x:0x%x] base_idx:%d bytes_used:%u rc:%d",
-				"VFE", wm_bw_limit_cfg->res_type, wm_bw_limit_cfg->enable_limiter,
+				"TFE", wm_bw_limit_cfg->res_type, wm_bw_limit_cfg->enable_limiter,
 				wm_bw_limit_cfg->counter_limit[0],
 				wm_bw_limit_cfg->counter_limit[1],
 				blob_info->base_info->idx, bytes_used, rc);

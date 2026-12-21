@@ -180,6 +180,22 @@ int cam_isp_add_change_base(
 	struct cam_isp_change_base_args       *change_base_args,
 	struct cam_kmd_buf_info               *kmd_buf_info);
 
+/* A single-engine output can share a base with a dual-engine stream. */
+static inline struct cam_isp_resource_node *cam_isp_get_res_for_hw(
+	const struct cam_isp_hw_mgr_res *out, uint32_t hw_idx)
+{
+	struct cam_isp_resource_node *res;
+	int i;
+
+	for (i = 0; i < CAM_ISP_HW_SPLIT_MAX; i++) {
+		res = out->hw_res[i];
+		if (res && res->hw_intf && res->hw_intf->hw_idx == hw_idx)
+			return res;
+	}
+
+	return NULL;
+}
+
 /*
  * cam_isp_add_cmd_buf_update()
  *
