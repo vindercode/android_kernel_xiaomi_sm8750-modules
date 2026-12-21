@@ -722,7 +722,8 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 			}
 
 			if (level_idx == 0) {
-				bool traffic_data_found = false, constituent_path_found = false;
+				bool traffic_data_found, constituent_path_found;
+				const bool mist = IS_ENABLED(CONFIG_MACH_XIAOMI_MIST);
 
 				traffic_data_found =
 					(of_find_property(curr_node, "traffic-data",
@@ -760,22 +761,24 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 					return -EINVAL;
 				}
 
-				rc = of_property_read_u32(curr_node, "traffic-data",
-					&curr_node_ptr->path_data_type);
-				if (rc && !constituent_path_found) {
-					CAM_ERR(CAM_CPAS, "Path Data type not found");
-					return rc;
-				}
-
 				/*
-				 * If constituent path found for a node, update path_data_type such
-				 * that it always has a unique path type value for a particular
-				 * client
+				 * Mist votes directly on the aggregate traffic ID as well
+				 * as its constituent paths. Only synthesize missing IDs
+				 * there. Other platforms can reuse an ID across groups.
 				 */
-				if (constituent_path_found)
+				if (!traffic_data_found || (constituent_path_found && !mist)) {
 					curr_node_ptr->path_data_type =
-						(CAM_CPAS_PATH_DATA_CONSO_OFFSET +
-							(++auto_path_incr[client_idx]));
+						CAM_CPAS_PATH_DATA_CONSO_OFFSET +
+						++auto_path_incr[client_idx];
+				} else {
+					rc = of_property_read_u32(curr_node, "traffic-data",
+						&curr_node_ptr->path_data_type);
+					if (rc) {
+						CAM_ERR(CAM_CPAS, "Invalid traffic-data for %s",
+							client_name);
+						return rc;
+					}
+				}
 
 				rc = cam_cpas_util_path_type_to_idx(&curr_node_ptr->path_data_type);
 				if (rc) {
@@ -814,6 +817,15 @@ static int cam_cpas_parse_node_tree(struct cam_cpas *cpas_core,
 				}
 
 				curr_client = cpas_core->cpas_client[client_idx];
+				if (mist &&
+					curr_client->tree_node[curr_node_ptr->path_data_type]
+						[curr_node_ptr->path_trans_type]) {
+					CAM_ERR(CAM_CPAS, "Duplicate path %u transaction %u for %s",
+						curr_node_ptr->path_data_type,
+						curr_node_ptr->path_trans_type, client_name);
+					return -EINVAL;
+				}
+
 				curr_client->tree_node_valid = true;
 				curr_client->tree_node[curr_node_ptr->path_data_type]
 					[curr_node_ptr->path_trans_type] = curr_node_ptr;
