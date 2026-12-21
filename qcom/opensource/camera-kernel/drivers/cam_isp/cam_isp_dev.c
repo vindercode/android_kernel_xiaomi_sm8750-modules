@@ -233,6 +233,7 @@ static int cam_isp_dev_component_bind(struct device *dev,
 	if (!g_isp_dev.ctx) {
 		CAM_ERR(CAM_ISP,
 			"Mem Allocation failed for ISP base context");
+		rc = -ENOMEM;
 		goto unregister;
 	}
 
@@ -242,6 +243,7 @@ static int cam_isp_dev_component_bind(struct device *dev,
 	if (!g_isp_dev.ctx_isp) {
 		CAM_ERR(CAM_ISP,
 			"Mem Allocation failed for Isp private context");
+		rc = -ENOMEM;
 		CAM_MEM_FREE(g_isp_dev.ctx);
 		g_isp_dev.ctx = NULL;
 		goto unregister;
@@ -263,7 +265,7 @@ static int cam_isp_dev_component_bind(struct device *dev,
 			g_isp_dev.isp_device_type, iommu_hdl);
 		if (rc) {
 			CAM_ERR(CAM_ISP, "ISP context init failed!");
-			goto free_mem;
+			goto deinit_contexts;
 		}
 	}
 
@@ -275,7 +277,7 @@ static int cam_isp_dev_component_bind(struct device *dev,
 
 	if (rc) {
 		CAM_ERR(CAM_ISP, "ISP node init failed!");
-		goto free_mem;
+		goto deinit_contexts;
 	}
 
 	node->sd_handler = cam_isp_subdev_close_internal;
@@ -293,7 +295,9 @@ static int cam_isp_dev_component_bind(struct device *dev,
 	rc = cam_vmrm_populate_driver_node_info(&driver_node);
 	if (rc) {
 		CAM_ERR(CAM_VMRM, " isp driver node populate failed: %d", rc);
-		goto free_mem;
+		cam_smmu_unset_client_page_fault_handler(iommu_hdl, node);
+		mutex_destroy(&g_isp_dev.isp_mutex);
+		goto deinit_contexts;
 	}
 
 	CAM_DBG(CAM_ISP, "Component bound successfully");
@@ -303,6 +307,10 @@ static int cam_isp_dev_component_bind(struct device *dev,
 
 	return 0;
 
+deinit_contexts:
+	while (i > 0)
+		cam_isp_context_deinit(&g_isp_dev.ctx_isp[--i]);
+	cam_isp_hw_mgr_deinit(compat_str);
 free_mem:
 	CAM_MEM_FREE(g_isp_dev.ctx);
 	g_isp_dev.ctx = NULL;
@@ -310,7 +318,8 @@ free_mem:
 	g_isp_dev.ctx_isp = NULL;
 
 unregister:
-	rc = cam_subdev_remove(&g_isp_dev.sd);
+	cam_subdev_remove(&g_isp_dev.sd);
+	platform_set_drvdata(pdev, NULL);
 err:
 	return rc;
 }
@@ -346,6 +355,7 @@ static void cam_isp_dev_component_unbind(struct device *dev,
 	if (rc)
 		CAM_ERR(CAM_ISP, "Unregister failed rc: %d", rc);
 
+	platform_set_drvdata(pdev, NULL);
 	memset(&g_isp_dev, 0, sizeof(g_isp_dev));
 }
 
