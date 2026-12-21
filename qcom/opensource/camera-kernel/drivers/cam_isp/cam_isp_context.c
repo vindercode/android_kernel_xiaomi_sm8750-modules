@@ -5452,8 +5452,11 @@ static inline void __cam_isp_ctx_update_fcg_prediction_idx(
 	struct cam_isp_fcg_caps *fcg_caps = fcg_tracker->fcg_caps;
 	uint32_t                 max_fcg_predictions;
 
-	/* Max FCG predictions in SFE/IFE/MC_TFE are the same, use one of them here */
-	max_fcg_predictions = fcg_caps->max_ife_fcg_predictions;
+	/*
+	 * IFE, SFE and MC_TFE share a prediction limit. Legacy TFE supplies
+	 * no FCG capabilities, so keep the current configuration on skips.
+	 */
+	max_fcg_predictions = fcg_caps ? fcg_caps->max_ife_fcg_predictions : 0;
 
 	if ((fcg_tracker->sum_skipped == 0) ||
 		(fcg_tracker->sum_skipped > max_fcg_predictions)) {
