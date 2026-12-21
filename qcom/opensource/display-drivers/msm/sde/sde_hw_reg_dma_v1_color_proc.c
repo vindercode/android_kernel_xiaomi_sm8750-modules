@@ -1112,7 +1112,9 @@ static int reg_dmav1_setup_dspp_gc_common(struct sde_hw_dspp *ctx, void *cfg,
 	u32 *addr[GC_TBL_NUM];
 	u32 num_of_mixers, blk = 0;
 
-	if (hw_cfg->len != sizeof(struct drm_msm_pgc_lut)) {
+	if (hw_cfg->len != sizeof(struct drm_msm_pgc_lut) &&
+	    (ctx->cap->sblk->gc.version != SDE_COLOR_PROCESS_VER(1, 8) ||
+	     !sde_dspp_legacy_pgc(ctx->hw.hw_rev, hw_cfg->len, hw_cfg->payload))) {
 		DRM_ERROR("invalid size of payload len %d exp %zd\n",
 				hw_cfg->len, sizeof(struct drm_msm_pgc_lut));
 		return -EINVAL;
@@ -5344,7 +5346,8 @@ void reg_dmav2_setup_dspp_igcv4(struct sde_hw_dspp *ctx, void *cfg)
 		return;
 	}
 
-	if (hw_cfg->len != sizeof(struct drm_msm_igc_lut)) {
+	if (hw_cfg->len != sizeof(struct drm_msm_igc_lut) &&
+	    !sde_dspp_legacy_igc(ctx->hw.hw_rev, hw_cfg->len, hw_cfg->payload)) {
 		DRM_ERROR("invalid size of payload len %d exp %zd\n",
 				hw_cfg->len, sizeof(struct drm_msm_igc_lut));
 		return;

@@ -1305,6 +1305,23 @@ static int _sde_cp_cache_range_property(struct drm_crtc *crtc,
 	return ret;
 }
 
+static bool _sde_cp_legacy_lut(struct drm_crtc *crtc, u32 feature,
+			       const struct drm_property_blob *blob)
+{
+	const struct sde_mdss_cfg *catalog = get_kms(crtc)->catalog;
+
+	switch (feature) {
+	case SDE_CP_CRTC_DSPP_GC:
+		return catalog->dspp[0].sblk->gc.version == SDE_COLOR_PROCESS_VER(1, 8) &&
+			sde_dspp_legacy_pgc(catalog->hw_rev, blob->length, blob->data);
+	case SDE_CP_CRTC_DSPP_IGC:
+		return catalog->dspp[0].sblk->igc.version == SDE_COLOR_PROCESS_VER(4, 0) &&
+			sde_dspp_legacy_igc(catalog->hw_rev, blob->length, blob->data);
+	default:
+		return false;
+	}
+}
+
 static int _sde_cp_crtc_cache_blob_property(struct drm_crtc *crtc,
 					       struct sde_cp_node *prop_node,
 					       uint64_t val)
@@ -1329,7 +1346,8 @@ static int _sde_cp_crtc_cache_blob_property(struct drm_crtc *crtc,
 		DRM_ERROR("invalid blob id %lld feature %d\n", val, prop_node->feature);
 		return -EINVAL;
 	}
-	if (blob->length != prop_node->prop_blob_sz) {
+	if (blob->length != prop_node->prop_blob_sz &&
+	    !_sde_cp_legacy_lut(crtc, prop_node->feature, blob)) {
 		DRM_ERROR("invalid blob len %zd exp %d feature %d\n",
 		    blob->length, prop_node->prop_blob_sz, prop_node->feature);
 		drm_property_blob_put(blob);

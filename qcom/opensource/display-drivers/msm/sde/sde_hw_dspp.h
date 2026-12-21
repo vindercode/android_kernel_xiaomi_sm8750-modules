@@ -10,8 +10,24 @@
 #include <drm/msm_drm_pp.h>
 #include <drm/msm_drm_aiqe.h>
 #include "msm_drv.h"
+#include "sde_hw_catalog.h"
 
 struct sde_hw_dspp;
+
+/* Mist userspace predates the optional high precision channel arrays. */
+static inline bool sde_dspp_legacy_pgc(u32 rev, size_t len, const struct drm_msm_pgc_lut *lut)
+{
+	return IS_ENABLED(CONFIG_MACH_XIAOMI_MIST) && IS_RAVELIN_TARGET(rev) &&
+		len == offsetof(struct drm_msm_pgc_lut, c0_extended) &&
+		lut && !(lut->flags & ~PGC_8B_ROUND);
+}
+
+static inline bool sde_dspp_legacy_igc(u32 rev, size_t len, const struct drm_msm_igc_lut *lut)
+{
+	return IS_ENABLED(CONFIG_MACH_XIAOMI_MIST) && IS_RAVELIN_TARGET(rev) &&
+		len == offsetof(struct drm_msm_igc_lut, c0_extended) &&
+		lut && !(lut->flags & ~IGC_DITHER_ENABLE);
+}
 
 /**
  * struct sde_hw_dspp_ops - interface to the dspp hardware driver functions

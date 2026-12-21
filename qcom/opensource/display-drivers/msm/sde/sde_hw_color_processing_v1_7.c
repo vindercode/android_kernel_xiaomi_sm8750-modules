@@ -857,8 +857,8 @@ void sde_setup_dspp_gc_v1_7(struct sde_hw_dspp *ctx, void *cfg)
 	struct sde_hw_cp_cfg *hw_cfg = cfg;
 	u32 c0_off, c1_off, c2_off, i;
 
-	if (!hw_cfg || (hw_cfg->payload && hw_cfg->len !=
-			sizeof(struct drm_msm_pgc_lut))) {
+	if (!hw_cfg || (hw_cfg->payload && hw_cfg->len != sizeof(struct drm_msm_pgc_lut) &&
+	    !sde_dspp_legacy_pgc(ctx->hw.hw_rev, hw_cfg->len, hw_cfg->payload))) {
 		DRM_ERROR("hw %pK payload %pK payloadsize %d exp size %zd\n",
 			  hw_cfg, ((hw_cfg) ? hw_cfg->payload : NULL),
 			  ((hw_cfg) ? hw_cfg->len : 0),
