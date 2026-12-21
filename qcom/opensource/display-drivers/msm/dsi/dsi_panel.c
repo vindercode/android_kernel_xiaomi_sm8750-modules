@@ -497,6 +497,39 @@ error:
 }
 
 #ifdef CONFIG_MACH_XIAOMI_MIST
+int dsi_panel_mist_set_fps_locked(struct dsi_panel *panel, u32 fps)
+{
+	enum dsi_cmd_set_type type;
+	struct dsi_display_mode *mode = panel->cur_mode;
+
+	lockdep_assert_held(&panel->panel_lock);
+	if (!panel->dfps_caps.dfps_support || !mode || !mode->priv_info ||
+	    !mode->priv_info->cmd_sets[DSI_CMD_SET_MIST_120HZ].count)
+		return 0;
+
+	if (!dsi_panel_initialized(panel) || atomic_read(&panel->esd_recovery_pending))
+		return -EAGAIN;
+
+	switch (fps) {
+	case 60:
+		type = DSI_CMD_SET_MIST_60HZ;
+		break;
+	case 90:
+		type = DSI_CMD_SET_MIST_90HZ;
+		break;
+	case 120:
+		type = DSI_CMD_SET_MIST_120HZ;
+		break;
+	default:
+		return 0;
+	}
+
+	if (!mode->priv_info->cmd_sets[type].count)
+		return -ENOENT;
+
+	return dsi_panel_tx_cmd_set(panel, type, false);
+}
+
 int dsi_panel_tx_lhbm_locked(struct dsi_panel *panel, enum dsi_cmd_set_type type)
 {
 	struct dsi_panel_cmd_set *set;
@@ -2284,6 +2317,9 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 		"mi,mdss-dsi-local-hbm-hlpm-white-110nit-command",
 	[DSI_CMD_SET_LHBM_OFF_TO_NORMAL] =
 		"mi,mdss-dsi-local-hbm-off-to-normal-command",
+	[DSI_CMD_SET_MIST_60HZ] = "qcom,mdss-dsi-dispparam-60hz-command",
+	[DSI_CMD_SET_MIST_90HZ] = "qcom,mdss-dsi-dispparam-90hz-command",
+	[DSI_CMD_SET_MIST_120HZ] = "qcom,mdss-dsi-dispparam-120hz-command",
 #endif
 };
 
@@ -2340,6 +2376,9 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 		"mi,mdss-dsi-local-hbm-hlpm-white-110nit-command-state",
 	[DSI_CMD_SET_LHBM_OFF_TO_NORMAL] =
 		"mi,mdss-dsi-local-hbm-off-to-normal-command-state",
+	[DSI_CMD_SET_MIST_60HZ] = "qcom,mdss-dsi-dispparam-60hz-command-state",
+	[DSI_CMD_SET_MIST_90HZ] = "qcom,mdss-dsi-dispparam-90hz-command-state",
+	[DSI_CMD_SET_MIST_120HZ] = "qcom,mdss-dsi-dispparam-120hz-command-state",
 #endif
 };
 
@@ -5614,6 +5653,11 @@ int dsi_panel_post_enable(struct dsi_panel *panel)
 		       panel->name, rc);
 		goto error;
 	}
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	rc = dsi_panel_mist_set_fps_locked(panel, panel->cur_mode->timing.refresh_rate);
+	if (rc)
+		DSI_ERR("[%s] failed to set panel refresh rate, rc=%d\n", panel->name, rc);
+#endif
 error:
 	mutex_unlock(&panel->panel_lock);
 	return rc;
