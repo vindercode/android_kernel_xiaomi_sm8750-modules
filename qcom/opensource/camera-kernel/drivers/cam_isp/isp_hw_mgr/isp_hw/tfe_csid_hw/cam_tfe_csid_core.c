@@ -4089,7 +4089,9 @@ int cam_tfe_csid_hw_deinit(struct cam_tfe_csid_hw *tfe_csid_hw)
 		return rc;
 	}
 
-	/* release the privdate data memory from resources */
+	cam_tfe_csid_deinit_soc_resources(&tfe_csid_hw->hw_info->soc_info);
+	cam_tasklet_deinit(&tfe_csid_hw->tasklet);
+
 	CAM_MEM_FREE(tfe_csid_hw->ipp_res.res_priv);
 
 	for (i = 0; i <
@@ -4097,8 +4099,6 @@ int cam_tfe_csid_hw_deinit(struct cam_tfe_csid_hw *tfe_csid_hw)
 		i++) {
 		CAM_MEM_FREE(tfe_csid_hw->rdi_res[i].res_priv);
 	}
-
-	cam_tfe_csid_deinit_soc_resources(&tfe_csid_hw->hw_info->soc_info);
 
 	return 0;
 }
