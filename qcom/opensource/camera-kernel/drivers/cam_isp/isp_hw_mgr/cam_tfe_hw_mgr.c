@@ -222,11 +222,19 @@ static int cam_tfe_mgr_get_hw_caps(void *hw_mgr_priv, void *hw_caps_args)
 
 	CAM_DBG(CAM_ISP, "enter");
 
-	if (sizeof(struct cam_isp_tfe_query_cap_cmd) != query->size) {
-		CAM_ERR(CAM_ISP,
-			"Input query cap size:%u does not match expected query cap size: %u",
-			query->size, sizeof(struct cam_isp_tfe_query_cap_cmd));
-		return -EFAULT;
+	if (query->size != sizeof(query_isp)) {
+		uint32_t version;
+		size_t legacy_size;
+
+		/* Ravelin CamX passes the eight-entry ISP buffer to TFE. */
+		legacy_size = offsetof(struct cam_isp_tfe_query_cap_cmd, dev_caps) +
+			8 * sizeof(query_isp.dev_caps[0]);
+		if (query->size != legacy_size ||
+			cam_cpas_get_cpas_hw_version(&version) ||
+			version != CAM_CPAS_TITAN_640_V210) {
+			CAM_ERR(CAM_ISP, "Unexpected TFE query size: %u", query->size);
+			return -EFAULT;
+		}
 	}
 
 	if (copy_from_user(&query_isp,
