@@ -404,6 +404,10 @@ int dsi_panel_send_qsync_off_dcs(struct dsi_panel *panel,
 int dsi_panel_send_roi_dcs(struct dsi_panel *panel, int ctrl_idx,
 		struct dsi_rect *roi);
 
+#ifdef CONFIG_MACH_XIAOMI_MIST
+int dsi_panel_tx_lhbm_locked(struct dsi_panel *panel, enum dsi_cmd_set_type type);
+#endif
+
 int dsi_panel_dcs_cmd_tx(struct dsi_panel *panel, enum dsi_cmd_set_type cmd);
 
 int dsi_panel_switch_video_mode_out(struct dsi_panel *panel);

@@ -495,6 +495,29 @@ error:
 	return rc;
 }
 
+#ifdef CONFIG_MACH_XIAOMI_MIST
+int dsi_panel_tx_lhbm_locked(struct dsi_panel *panel, enum dsi_cmd_set_type type)
+{
+	struct dsi_panel_cmd_set *set;
+
+	lockdep_assert_held(&panel->panel_lock);
+	if (type < DSI_CMD_SET_LHBM_NORMAL_WHITE_1000NIT ||
+	    type > DSI_CMD_SET_LHBM_OFF_TO_NORMAL)
+		return -EINVAL;
+	if (!dsi_panel_initialized(panel) || !panel->cur_mode ||
+	    !panel->cur_mode->priv_info || !panel->host ||
+	    atomic_read(&panel->esd_recovery_pending))
+		return -EAGAIN;
+
+	/* A missing optional sequence normally counts as a successful no-op. */
+	set = &panel->cur_mode->priv_info->cmd_sets[type];
+	if (!set->cmds || !set->count)
+		return -EOPNOTSUPP;
+
+	return dsi_panel_tx_cmd_set(panel, type, false);
+}
+#endif
+
 static int dsi_panel_pinctrl_deinit(struct dsi_panel *panel)
 {
 	int rc = 0;
@@ -2249,6 +2272,18 @@ const char *cmd_set_prop_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-sticky_on_fly-command",
 	"qcom,mdss-dsi-trigger_self_refresh-command",
 	"qcom,mdss-dsi-fps-switch-command",
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	[DSI_CMD_SET_LHBM_NORMAL_WHITE_1000NIT] =
+		"mi,mdss-dsi-local-hbm-normal-white-1000nit-command",
+	[DSI_CMD_SET_LHBM_NORMAL_WHITE_110NIT] =
+		"mi,mdss-dsi-local-hbm-normal-white-110nit-command",
+	[DSI_CMD_SET_LHBM_HLPM_WHITE_1000NIT] =
+		"mi,mdss-dsi-local-hbm-hlpm-white-1000nit-command",
+	[DSI_CMD_SET_LHBM_HLPM_WHITE_110NIT] =
+		"mi,mdss-dsi-local-hbm-hlpm-white-110nit-command",
+	[DSI_CMD_SET_LHBM_OFF_TO_NORMAL] =
+		"mi,mdss-dsi-local-hbm-off-to-normal-command",
+#endif
 };
 
 const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
@@ -2293,6 +2328,18 @@ const char *cmd_set_state_map[DSI_CMD_SET_MAX] = {
 	"qcom,mdss-dsi-sticky_on_fly-command-state",
 	"qcom,mdss-dsi-trigger_self_refresh-command-state",
 	"qcom,mdss-dsi-fps-switch-command-state",
+#ifdef CONFIG_MACH_XIAOMI_MIST
+	[DSI_CMD_SET_LHBM_NORMAL_WHITE_1000NIT] =
+		"mi,mdss-dsi-local-hbm-normal-white-1000nit-command-state",
+	[DSI_CMD_SET_LHBM_NORMAL_WHITE_110NIT] =
+		"mi,mdss-dsi-local-hbm-normal-white-110nit-command-state",
+	[DSI_CMD_SET_LHBM_HLPM_WHITE_1000NIT] =
+		"mi,mdss-dsi-local-hbm-hlpm-white-1000nit-command-state",
+	[DSI_CMD_SET_LHBM_HLPM_WHITE_110NIT] =
+		"mi,mdss-dsi-local-hbm-hlpm-white-110nit-command-state",
+	[DSI_CMD_SET_LHBM_OFF_TO_NORMAL] =
+		"mi,mdss-dsi-local-hbm-off-to-normal-command-state",
+#endif
 };
 
 int dsi_panel_get_cmd_pkt_count(const char *data, u32 length, u32 *cnt)
