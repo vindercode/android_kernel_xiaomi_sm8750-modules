@@ -139,7 +139,12 @@ static int cam_icp_v2_component_bind(struct device *dev,
 
 	rc = cam_icp_v2_core_init(&icp_v2_info->soc_info, core_info);
 	if (rc)
-		goto free_soc_info;
+		goto res_deinit;
+
+	if (icp_v2_info->soc_info.index >= ARRAY_SIZE(cam_icp_hw_list)) {
+		rc = -EINVAL;
+		goto res_deinit;
+	}
 
 	icp_v2_intf->hw_priv = icp_v2_info;
 	icp_v2_intf->hw_type = CAM_ICP_HW_ICP_V2;
@@ -162,14 +167,12 @@ static int cam_icp_v2_component_bind(struct device *dev,
 		goto res_deinit;
 	}
 
-	if ((int)(icp_v2_intf->hw_idx) > max_icp_v2_hw_idx)
-		max_icp_v2_hw_idx = icp_v2_intf->hw_idx;
-
 	icp_soc_info = icp_v2_info->soc_info.soc_private;
 	cam_icp_hw_list[icp_v2_intf->hw_idx].pid =
 		CAM_MEM_ZALLOC_ARRAY(icp_soc_info->num_pid, sizeof(uint32_t), GFP_KERNEL);
 	if (!cam_icp_hw_list[icp_v2_intf->hw_idx].pid) {
 		CAM_ERR(CAM_ICP, "Failed at allocating memory for icp hw list");
+		cam_icp_v2_cpas_unregister(icp_v2_intf);
 		rc = -ENOMEM;
 		goto res_deinit;
 	}
@@ -178,6 +181,9 @@ static int cam_icp_v2_component_bind(struct device *dev,
 	cam_icp_hw_list[icp_v2_intf->hw_idx].num_pid = icp_soc_info->num_pid;
 	for (i = 0; i < icp_soc_info->num_pid; i++)
 		cam_icp_hw_list[icp_v2_intf->hw_idx].pid[i] = icp_soc_info->pid[i];
+
+	if ((int)icp_v2_intf->hw_idx > max_icp_v2_hw_idx)
+		max_icp_v2_hw_idx = icp_v2_intf->hw_idx;
 
 	platform_set_drvdata(pdev, &cam_icp_hw_list[icp_v2_intf->hw_idx]);
 	CAM_GET_TIMESTAMP(ts_end);
@@ -220,6 +226,7 @@ static void cam_icp_v2_component_unbind(struct device *dev,
 		return;
 	}
 
+	platform_set_drvdata(pdev, NULL);
 	icp_v2_info = icp_v2_intf->hw_priv;
 
 	cam_icp_v2_cpas_unregister(icp_v2_intf);
@@ -228,7 +235,9 @@ static void cam_icp_v2_component_unbind(struct device *dev,
 		CAM_MEM_FREE(icp_intf_data->pid);
 	cam_icp_v2_soc_info_deinit(&icp_v2_info->soc_info);
 
-	max_icp_v2_hw_idx = -1;
+	memset(icp_intf_data, 0, sizeof(*icp_intf_data));
+	while (max_icp_v2_hw_idx >= 0 && !cam_icp_hw_list[max_icp_v2_hw_idx].hw_intf)
+		max_icp_v2_hw_idx--;
 
 	CAM_MEM_FREE(icp_v2_info->core_info);
 	CAM_MEM_FREE(icp_v2_info);
