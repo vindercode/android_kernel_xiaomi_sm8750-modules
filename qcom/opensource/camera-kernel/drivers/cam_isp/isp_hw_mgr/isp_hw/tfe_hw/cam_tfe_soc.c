@@ -4,6 +4,7 @@
  * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/of.h>
 #include <linux/slab.h>
 #include "cam_cpas_api.h"
 #include "cam_tfe_soc.h"
@@ -66,11 +67,19 @@ int cam_tfe_init_soc_resources(struct cam_hw_soc_info *soc_info,
 	soc_private->num_pid = num_pid;
 
 clk_option:
-
-	rc = cam_soc_util_get_option_clk_by_name(soc_info, CAM_TFE_DSP_CLK_NAME,
-		&soc_private->dsp_clk_index);
-	if (rc)
-		CAM_WARN(CAM_ISP, "Option clk get failed with rc %d", rc);
+	soc_private->dsp_clk_index = -1;
+	rc = of_property_match_string(soc_info->dev->of_node, "clock-names-option",
+		CAM_TFE_DSP_CLK_NAME);
+	if (rc >= 0) {
+		rc = cam_soc_util_get_option_clk_by_name(soc_info, CAM_TFE_DSP_CLK_NAME,
+			&soc_private->dsp_clk_index);
+		if (rc) {
+			CAM_ERR(CAM_ISP, "Failed to get TFE DSP clock rc=%d", rc);
+			goto free_soc_private;
+		}
+	} else if (rc != -EINVAL && rc != -ENODATA) {
+		goto free_soc_private;
+	}
 
 	for (i = 0; i < soc_info->irq_count; i++)
 		irq_data[i] = data;
@@ -79,7 +88,7 @@ clk_option:
 	if (rc < 0) {
 		CAM_ERR(CAM_ISP,
 			"Error! Request platform resources failed rc=%d", rc);
-		goto free_soc_private;
+		goto put_dsp_clk;
 	}
 
 	memset(&cpas_register_param, 0, sizeof(cpas_register_param));
@@ -101,8 +110,12 @@ clk_option:
 
 release_soc:
 	cam_soc_util_release_platform_resource(soc_info);
+put_dsp_clk:
+	if (soc_private->dsp_clk_index >= 0)
+		cam_soc_util_put_optional_clk(soc_info, soc_private->dsp_clk_index);
 free_soc_private:
 	CAM_MEM_FREE(soc_private);
+	soc_info->soc_private = NULL;
 
 	return rc;
 }
@@ -215,6 +228,9 @@ int cam_tfe_soc_enable_clk(struct cam_hw_soc_info *soc_info,
 	soc_private = soc_info->soc_private;
 
 	if (strcmp(clk_name, CAM_TFE_DSP_CLK_NAME) == 0) {
+		if (!soc_private || soc_private->dsp_clk_index < 0)
+			return -ENOENT;
+
 		rc = cam_soc_util_clk_enable(soc_info, CAM_CLK_SW_CLIENT_IDX, true,
 			soc_private->dsp_clk_index, 0);
 		if (rc)
@@ -239,6 +255,9 @@ int cam_tfe_soc_disable_clk(struct cam_hw_soc_info *soc_info,
 	soc_private = soc_info->soc_private;
 
 	if (strcmp(clk_name, CAM_TFE_DSP_CLK_NAME) == 0) {
+		if (!soc_private || soc_private->dsp_clk_index < 0)
+			return -ENOENT;
+
 		rc = cam_soc_util_clk_disable(soc_info, CAM_CLK_SW_CLIENT_IDX, true,
 			soc_private->dsp_clk_index);
 		if (rc)
