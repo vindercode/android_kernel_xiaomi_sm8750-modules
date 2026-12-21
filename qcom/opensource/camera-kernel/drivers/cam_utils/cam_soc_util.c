@@ -2165,8 +2165,8 @@ int cam_soc_util_put_reset_resource(struct cam_hw_soc_info *soc_info)
 {
 	int i;
 
-	if (soc_info->num_reset <= 0) {
-		CAM_ERR(CAM_UTIL, "Invalid params reset %d");
+	if (!soc_info || soc_info->num_reset > CAM_SOC_MAX_RESET) {
+		CAM_ERR(CAM_UTIL, "Invalid reset resources");
 		return -EINVAL;
 	}
 

@@ -1983,7 +1983,7 @@ free_soc_private:
 
 int cam_cpas_soc_deinit_resources(struct cam_hw_soc_info *soc_info)
 {
-	int rc, i;
+	int rc, reset_rc, i;
 	struct cam_cpas_private_soc *soc_private = soc_info->soc_private;
 
 	for (i = 0; i < soc_private->num_caches; i++)
@@ -2003,9 +2003,9 @@ int cam_cpas_soc_deinit_resources(struct cam_hw_soc_info *soc_info)
 	if (rc)
 		CAM_ERR(CAM_CPAS, "release platform failed, rc=%d", rc);
 
-	rc = cam_soc_util_put_reset_resource(soc_info);
-	if (rc)
-		CAM_ERR(CAM_CPAS, "release put reset failed, rc=%d", rc);
+	reset_rc = cam_soc_util_put_reset_resource(soc_info);
+	if (reset_rc)
+		CAM_ERR(CAM_CPAS, "release put reset failed, rc=%d", reset_rc);
 
 	CAM_MEM_FREE(soc_private->irq_data);
 	CAM_MEM_FREE(soc_private->llcc_info);
@@ -2013,7 +2013,7 @@ int cam_cpas_soc_deinit_resources(struct cam_hw_soc_info *soc_info)
 	CAM_MEM_FREE(soc_info->soc_private);
 	soc_info->soc_private = NULL;
 
-	return rc;
+	return rc ?: reset_rc;
 }
 
 int cam_cpas_soc_enable_resources(struct cam_hw_soc_info *soc_info,
