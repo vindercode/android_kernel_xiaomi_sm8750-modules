@@ -251,6 +251,10 @@ static const struct component_ops cam_icp_v2_component_ops = {
 
 static const struct of_device_id cam_icp_v2_match[] = {
 	{
+		.compatible = "qcom,cam-lx7",
+		.data = &cam_icp_v2_hw_info,
+	},
+	{
 		.compatible = "qcom,cam-icp_v2",
 		.data = &cam_icp_v2_hw_info,
 	},

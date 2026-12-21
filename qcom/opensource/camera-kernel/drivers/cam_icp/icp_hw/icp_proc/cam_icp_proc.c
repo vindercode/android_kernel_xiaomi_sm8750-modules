@@ -3,6 +3,8 @@
  * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/of.h>
+
 #include "cam_debug_util.h"
 #include "cam_icp_proc.h"
 #include "cam_mem_mgr_api.h"
@@ -33,15 +35,17 @@ int cam_icp_alloc_processor_devs(struct device_node *np, enum cam_icp_hw_type *i
 {
 	uint32_t num_icp_found = 0, num_icp_listed;
 	int rc, i;
+	bool lx7;
 
 	if (!np) {
 		CAM_ERR(CAM_ICP, "Invalid device node");
 		return -EINVAL;
 	}
 
-	rc = of_property_read_u32(np, "num-icp", &num_icp_listed);
+	lx7 = !of_property_present(np, "num-icp") && of_property_present(np, "num-lx7");
+	rc = of_property_read_u32(np, lx7 ? "num-lx7" : "num-icp", &num_icp_listed);
 	if (rc) {
-		CAM_ERR(CAM_ICP, "read num-icp failed rc=%d", rc);
+		CAM_ERR(CAM_ICP, "read processor count failed rc=%d", rc);
 		return -ENODEV;
 	}
 
@@ -52,6 +56,9 @@ int cam_icp_alloc_processor_devs(struct device_node *np, enum cam_icp_hw_type *i
 
 	/* Only one version of ICP processor supported per ICP subdevice */
 	for (i = 0; i < CAM_ICP_MAX_ICP_HW_TYPE; i++) {
+		if (lx7 && i != CAM_ICP_HW_ICP_V2)
+			continue;
+
 		rc = cam_icp_get_device_num(i, &num_icp_found);
 		if (rc)
 			return rc;

@@ -142,6 +142,12 @@ static int cam_icp_soc_get_hw_version(struct device_node *np,
 	int rc;
 	uint32_t version;
 
+	/* LX7 predates the versioned ICP binding and has a separate CIRQ bank. */
+	if (of_device_is_compatible(np, "qcom,cam-lx7")) {
+		icp_soc_info->hw_version = CAM_ICP_V2_VERSION;
+		return 0;
+	}
+
 	rc = of_property_read_u32(np, "icp-version", &version);
 	if (rc) {
 		CAM_ERR(CAM_ICP, "read icp-version failed rc=%d", rc);

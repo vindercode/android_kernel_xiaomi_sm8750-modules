@@ -781,7 +781,8 @@ static int __load_firmware(struct platform_device *pdev,
 	}
 
 	scnprintf(firmware_name, ARRAY_SIZE(firmware_name),
-		"%s.mbn", fw_name);
+		"%s.%s", fw_name,
+		of_device_is_compatible(pdev->dev.of_node, "qcom,cam-lx7") ? "mdt" : "mbn");
 
 	node = of_parse_phandle(pdev->dev.of_node, "memory-region", 0);
 	if (!node) {
@@ -1382,6 +1383,7 @@ static int cam_icp_v2_setup_register_base_indexes(
 {
 	int rc;
 	uint32_t index;
+	bool lx7 = of_device_is_compatible(soc_info->dev->of_node, "qcom,cam-lx7");
 
 	if (num_reg_map > ICP_V2_BASE_MAX) {
 		CAM_ERR(CAM_ICP, "Number of reg maps: %d exceeds max: %d",
@@ -1396,7 +1398,7 @@ static int cam_icp_v2_setup_register_base_indexes(
 	}
 
 	rc = cam_common_util_get_string_index(soc_info->mem_block_name,
-		soc_info->num_mem_block, "icp_csr", &index);
+		soc_info->num_mem_block, lx7 ? "lx7_csr" : "icp_csr", &index);
 	if ((rc == 0) && (index < num_reg_map)) {
 		regbase_index[ICP_V2_CSR_BASE] = index;
 	} else {
@@ -1407,7 +1409,7 @@ static int cam_icp_v2_setup_register_base_indexes(
 	}
 
 	rc = cam_common_util_get_string_index(soc_info->mem_block_name,
-		soc_info->num_mem_block, "icp_wd0", &index);
+		soc_info->num_mem_block, lx7 ? "lx7_wd0" : "icp_wd0", &index);
 	if ((rc == 0) && (index < num_reg_map)) {
 		regbase_index[ICP_V2_WD0_BASE] = index;
 	} else {
@@ -1419,7 +1421,7 @@ static int cam_icp_v2_setup_register_base_indexes(
 
 	if (hw_version == CAM_ICP_V2_VERSION) {
 		rc = cam_common_util_get_string_index(soc_info->mem_block_name,
-			soc_info->num_mem_block, "icp_cirq", &index);
+			soc_info->num_mem_block, lx7 ? "lx7_cirq" : "icp_cirq", &index);
 		if ((rc == 0) && (index < num_reg_map)) {
 			regbase_index[ICP_V2_CIRQ_BASE] = index;
 		} else {
