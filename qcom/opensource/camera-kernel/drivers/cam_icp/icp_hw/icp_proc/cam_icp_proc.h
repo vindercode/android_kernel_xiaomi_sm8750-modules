@@ -16,6 +16,7 @@
  */
 int cam_icp_alloc_processor_devs(struct device_node *np, enum cam_icp_hw_type *icp_hw_type,
 	struct cam_hw_intf ***devices, uint32_t *hw_dev_cnt);
+void cam_icp_put_processor_devs(enum cam_icp_hw_type type, uint32_t count);
 
 /**
  * @brief : Get device operations per device type

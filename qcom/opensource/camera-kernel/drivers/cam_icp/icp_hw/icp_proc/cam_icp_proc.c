@@ -67,12 +67,10 @@ int cam_icp_alloc_processor_devs(struct device_node *np, enum cam_icp_hw_type *i
 		return -ENODEV;
 	}
 
-	icp_request_cnt[i] += num_icp_listed;
-
-	if (icp_request_cnt[i] > num_icp_found) {
+	if (num_icp_listed > num_icp_found || icp_request_cnt[i] > num_icp_found - num_icp_listed) {
 		CAM_ERR(CAM_ICP,
 			"number of ICP_V%u total requested: %u exceeds number of icp hw available: %u",
-			i+1, icp_request_cnt[i], num_icp_found);
+			i + 1, icp_request_cnt[i] + num_icp_listed, num_icp_found);
 		return -EINVAL;
 	}
 
@@ -84,12 +82,19 @@ int cam_icp_alloc_processor_devs(struct device_node *np, enum cam_icp_hw_type *i
 		return -ENOMEM;
 	}
 
+	icp_request_cnt[i] += num_icp_listed;
 	hw_dev_cnt[i] = num_icp_listed;
 
 	CAM_DBG(CAM_ICP, "allocated device iface for %s",
 		i == CAM_ICP_HW_ICP_V1 ? "ICP_V1" : "ICP_V2");
 
 	return rc;
+}
+
+void cam_icp_put_processor_devs(enum cam_icp_hw_type type, uint32_t count)
+{
+	if (type < CAM_ICP_MAX_ICP_HW_TYPE && icp_request_cnt[type] >= count)
+		icp_request_cnt[type] -= count;
 }
 
 int cam_icp_get_hfi_device_ops(uint32_t hw_type, const struct hfi_ops **hfi_proc_ops)

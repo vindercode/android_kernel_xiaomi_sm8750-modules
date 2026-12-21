@@ -9309,6 +9309,11 @@ static void cam_icp_mgr_free_hw_devs(struct cam_icp_hw_mgr *hw_mgr)
 	for (i = 0; i < hw_mgr->num_dev_info; i++)
 		CAM_MEM_FREE(hw_mgr->dev_info[i].dev_intf);
 
+	/* Processor components may have unbound before the manager. */
+	for (i = 0; i < CAM_ICP_MAX_ICP_HW_TYPE; i++)
+		if (hw_mgr->hw_cap_mask & BIT(i))
+			cam_icp_put_processor_devs(i, 1);
+
 	CAM_MEM_FREE(hw_mgr->dev_info);
 	hw_mgr->dev_info = NULL;
 	hw_mgr->icp_dev_intf = NULL;
@@ -9365,11 +9370,11 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		CAM_ERR(CAM_ICP, "[%s] Invalid hw dev type: %u",
 			hw_mgr->hw_mgr_name, icp_hw_type);
 		rc = -EINVAL;
-		CAM_MEM_FREE(devices);
 		CAM_MEM_FREE(alloc_devices);
 		return rc;
 	}
 
+	devices[icp_hw_type] = alloc_devices;
 	if (hw_dev_cnt[icp_hw_type] > CAM_ICP_MAX_ICP_PROC_PER_DEV) {
 		CAM_ERR(CAM_ICP,
 			"Invalid number of ICP device: %u allocated exceeds ICP device supported per hw mgr: %u",
@@ -9378,7 +9383,6 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		goto free_devs;
 	}
 
-	devices[icp_hw_type] = alloc_devices;
 	hw_mgr->hw_cap_mask |= BIT(icp_hw_type);
 	num_cpas_mask = max(num_cpas_mask, (uint32_t)(ICP_CAPS_MASK_IDX + 1));
 	cpas_hw_mask[ICP_CAPS_MASK_IDX] |= icp_cpas_mask[hw_mgr->hw_mgr_id];
@@ -9389,6 +9393,7 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		if (!alloc_devices) {
 			CAM_ERR(CAM_ICP, "[%s] ipe device allocation failed",
 				hw_mgr->hw_mgr_name);
+			rc = -ENOMEM;
 			goto free_devs;
 		}
 
@@ -9405,6 +9410,7 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		if (!alloc_devices) {
 			CAM_ERR(CAM_ICP, "[%s] bps device allocation failed",
 				hw_mgr->hw_mgr_name);
+			rc = -ENOMEM;
 			goto free_devs;
 		}
 
@@ -9421,6 +9427,7 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		if (!alloc_devices) {
 			CAM_ERR(CAM_ICP, "[%s] OFE device allocation failed",
 				hw_mgr->hw_mgr_name);
+			rc = -ENOMEM;
 			goto free_devs;
 		}
 
@@ -9446,7 +9453,7 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 	return 0;
 
 free_devs:
-	CAM_MEM_FREE(alloc_devices);
+	cam_icp_put_processor_devs(icp_hw_type, hw_dev_cnt[icp_hw_type]);
 	for (i = 0; i < CAM_ICP_HW_MAX; i++)
 		CAM_MEM_FREE(devices[i]);
 
@@ -9620,9 +9627,14 @@ static int cam_icp_mgr_init_devs(struct device_node *np, struct cam_icp_hw_mgr *
 		goto free_devices;
 	}
 
+	/* The manager retains the processor interface, not its temporary array. */
+	for (i = 0; i < CAM_ICP_MAX_ICP_HW_TYPE; i++)
+		CAM_MEM_FREE(devices[i]);
 	return 0;
 
 free_devices:
+	for (i = 0; i < CAM_ICP_MAX_ICP_HW_TYPE; i++)
+		cam_icp_put_processor_devs(i, hw_dev_cnt[i]);
 	for (i = 0; i < CAM_ICP_HW_MAX; i++)
 		CAM_MEM_FREE(devices[i]);
 
@@ -9927,6 +9939,7 @@ int cam_icp_hw_mgr_init(struct device_node *of_node, uint64_t *hw_mgr_hdl,
 		GFP_KERNEL);
 	if (!hw_mgr->ctx_mutex) {
 		CAM_ERR(CAM_ICP, "Failed at allocating memory for mutex of each ctx");
+		CAM_MEM_FREE(hw_mgr);
 		return -ENOMEM;
 	}
 
