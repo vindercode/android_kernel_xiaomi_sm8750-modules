@@ -272,7 +272,6 @@ struct cam_cre_clk_bw_req_internal_v2 {
  * @io_buf:              IO config info of a request
  * @clk_info:            Clock Info V1
  * @clk_info_v2:         Clock Info V2
- * @hang_data:           Debug data for HW error
  * @submit_timestamp:    Submit timestamp to hw
  */
 struct cam_cre_request {
@@ -289,7 +288,6 @@ struct cam_cre_request {
 	struct    cre_io_buf *io_buf[CRE_MAX_BATCH_SIZE][CRE_MAX_IO_BUFS];
 	struct    cam_cre_clk_bw_request clk_info;
 	struct    cam_cre_clk_bw_req_internal_v2 clk_info_v2;
-	struct    cam_hw_mgr_pf_request_info hang_data;
 	ktime_t   submit_timestamp;
 };
 
