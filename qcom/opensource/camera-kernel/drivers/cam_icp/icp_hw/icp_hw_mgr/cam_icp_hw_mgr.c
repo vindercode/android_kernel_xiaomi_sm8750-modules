@@ -9358,6 +9358,21 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 	int rc, i;
 	enum cam_icp_hw_type icp_hw_type;
 	uint32_t num = 0, num_cpas_mask = 0, cpas_hw_mask[MAX_HW_CAPS_MASK] = {0};
+	uint32_t cpas_version;
+	bool legacy_lx7;
+
+	rc = cam_cpas_get_cpas_hw_version(&cpas_version);
+	if (rc)
+		return rc;
+
+	/*
+	 * Titan 640 v2.1 describes its single IPE and BPS through the LX7
+	 * topology. Its capability word does not advertise those engines
+	 * with the newer presence bits. Validate the bound interfaces in
+	 * cam_icp_mgr_init_devs() and still require the ICP capability.
+	 */
+	legacy_lx7 = cpas_version == CAM_CPAS_TITAN_640_V210 &&
+		of_property_present(np, "num-lx7") && !of_property_present(np, "num-icp");
 
 	rc = cam_icp_alloc_processor_devs(np, &icp_hw_type, &alloc_devices, hw_dev_cnt);
 	if (rc) {
@@ -9401,7 +9416,8 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		devices[CAM_ICP_DEV_IPE] = alloc_devices;
 		hw_mgr->hw_cap_mask |= BIT(CAM_ICP_DEV_IPE);
 		num_cpas_mask = max(num_cpas_mask, (uint32_t)(IPE_CAPS_MASK_IDX + 1));
-		cpas_hw_mask[IPE_CAPS_MASK_IDX] |= CPAS_TITAN_IPE0_CAP_BIT;
+		if (!legacy_lx7)
+			cpas_hw_mask[IPE_CAPS_MASK_IDX] |= CPAS_TITAN_IPE0_CAP_BIT;
 	}
 
 	rc = of_property_read_u32(np, "num-bps", &num);
@@ -9418,7 +9434,8 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		devices[CAM_ICP_DEV_BPS] = alloc_devices;
 		hw_mgr->hw_cap_mask |= BIT(CAM_ICP_DEV_BPS);
 		num_cpas_mask = max(num_cpas_mask, (uint32_t)(BPS_CAPS_MASK_IDX + 1));
-		cpas_hw_mask[BPS_CAPS_MASK_IDX] |= CPAS_BPS_BIT;
+		if (!legacy_lx7)
+			cpas_hw_mask[BPS_CAPS_MASK_IDX] |= CPAS_BPS_BIT;
 	}
 
 	rc = of_property_read_u32(np, "num-ofe", &num);
@@ -9436,6 +9453,14 @@ static int cam_icp_mgr_alloc_devs(struct device_node *np, struct cam_icp_hw_mgr 
 		hw_mgr->hw_cap_mask |= BIT(CAM_ICP_DEV_OFE);
 		num_cpas_mask = max(num_cpas_mask, (uint32_t)(OFE_CAPS_MASK_IDX + 1));
 		cpas_hw_mask[OFE_CAPS_MASK_IDX] |= CPAS_OFE_BIT;
+	}
+
+	if (legacy_lx7 && (icp_hw_type != CAM_ICP_HW_ICP_V2 ||
+		hw_dev_cnt[icp_hw_type] != 1 || hw_dev_cnt[CAM_ICP_DEV_IPE] != 1 ||
+		hw_dev_cnt[CAM_ICP_DEV_BPS] != 1 || hw_dev_cnt[CAM_ICP_DEV_OFE])) {
+		CAM_ERR(CAM_ICP, "Invalid Titan 640 LX7 topology");
+		rc = -EINVAL;
+		goto free_devs;
 	}
 
 	rc = cam_icp_mgr_verify_hw_caps(hw_mgr, cpas_hw_mask, num_cpas_mask);
