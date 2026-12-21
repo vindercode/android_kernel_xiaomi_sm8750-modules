@@ -225,6 +225,7 @@ static int cam_req_mgr_close(struct file *filep)
 	cam_req_mgr_handle_core_shutdown();
 	g_dev.shutdown_state = true;
 
+	mutex_lock(&g_dev.dev_lock);
 	list_for_each_entry(csd, &cam_req_mgr_ordered_sd_list, list) {
 		sd = &csd->sd;
 		if (!(sd->flags & V4L2_SUBDEV_FL_HAS_DEVNODE))
@@ -237,6 +238,7 @@ static int cam_req_mgr_close(struct file *filep)
 		}
 	}
 
+	mutex_unlock(&g_dev.dev_lock);
 	g_dev.open_cnt--;
 	g_dev.shutdown_state = false;
 	v4l2_fh_release(filep);
@@ -988,10 +990,6 @@ int cam_register_subdev(struct cam_subdev *csd)
 	sd->entity.pads = NULL;
 	sd->entity.function = csd->ent_function;
 
-	list_add(&csd->list, &cam_req_mgr_ordered_sd_list);
-	list_sort(NULL, &cam_req_mgr_ordered_sd_list,
-		cam_req_mgr_ordered_list_cmp);
-
 	rc = v4l2_device_register_subdev(g_dev.v4l2_dev, sd);
 	if (rc) {
 		CAM_ERR(CAM_CRM, "register subdev failed");
@@ -1002,6 +1000,7 @@ int cam_register_subdev(struct cam_subdev *csd)
 	if (rc) {
 		CAM_ERR(CAM_CRM, "Failed to register subdev node: %s, rc: %d",
 			sd->name, rc);
+		v4l2_device_unregister_subdev(sd);
 		goto reg_fail;
 	}
 
@@ -1010,6 +1009,9 @@ int cam_register_subdev(struct cam_subdev *csd)
 		CAM_DBG(CAM_CRM, "created node :%s", sd->entity.name);
 	}
 
+	list_add(&csd->list, &cam_req_mgr_ordered_sd_list);
+	list_sort(NULL, &cam_req_mgr_ordered_sd_list,
+		cam_req_mgr_ordered_list_cmp);
 	g_dev.count++;
 
 reg_fail:
@@ -1026,8 +1028,11 @@ int cam_unregister_subdev(struct cam_subdev *csd)
 	}
 
 	mutex_lock(&g_dev.dev_lock);
-	v4l2_device_unregister_subdev(&csd->sd);
-	g_dev.count--;
+	if (csd->sd.v4l2_dev) {
+		list_del_init(&csd->list);
+		g_dev.count--;
+		v4l2_device_unregister_subdev(&csd->sd);
+	}
 	mutex_unlock(&g_dev.dev_lock);
 
 	return 0;
