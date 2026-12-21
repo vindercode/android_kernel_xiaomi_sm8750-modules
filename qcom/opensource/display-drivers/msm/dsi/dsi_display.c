@@ -1434,6 +1434,8 @@ int dsi_display_set_power(struct drm_connector *connector,
 
 		break;
 	case SDE_MODE_DPMS_OFF:
+		dsi_mist_notify_power(display->panel, power_mode);
+		return rc;
 	default:
 		return rc;
 	}
@@ -1442,8 +1444,10 @@ int dsi_display_set_power(struct drm_connector *connector,
 	DSI_DEBUG("Power mode transition from %d to %d %s",
 			display->panel->power_mode, power_mode,
 			rc ? "failed" : "successful");
-	if (!rc)
+	if (!rc) {
 		display->panel->power_mode = power_mode;
+		dsi_mist_notify_power(display->panel, power_mode);
+	}
 
 	return rc;
 }
@@ -8283,6 +8287,7 @@ int dsi_display_set_mode(struct dsi_display *display,
 			adj_mode.priv_info->clk_rate_hz);
 
 	memcpy(display->panel->cur_mode, &adj_mode, sizeof(adj_mode));
+	dsi_mist_notify_fps(display->panel, adj_mode.timing.refresh_rate);
 error:
 	mutex_unlock(&display->display_lock);
 	return rc;

@@ -77,6 +77,18 @@ void dsi_mist_fod_backlight(struct dsi_panel *panel, u32 level)
 		fod_notify(MI_DISP_EVENT_BACKLIGHT, level);
 }
 
+void dsi_mist_notify_power(struct dsi_panel *panel, u32 mode)
+{
+	if (panel == READ_ONCE(fod_panel))
+		fod_notify(MI_DISP_EVENT_POWER, mode);
+}
+
+void dsi_mist_notify_fps(struct dsi_panel *panel, u32 fps)
+{
+	if (panel == READ_ONCE(fod_panel))
+		fod_notify(MI_DISP_EVENT_FPS, fps);
+}
+
 void dsi_mist_fod_blank(struct dsi_panel *panel)
 {
 	lockdep_assert_held(&panel->panel_lock);
@@ -172,7 +184,8 @@ static long fod_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		rc = -ENODEV;
 	} else if (cmd == MI_DISP_IOCTL_SET_LOCAL_HBM) {
 		rc = req.disp_id ? -ENODEV : fod_set_lhbm(client, req.value);
-	} else if (req.value == MI_DISP_EVENT_FOD || req.value == MI_DISP_EVENT_BACKLIGHT) {
+	} else if (req.value == MI_DISP_EVENT_FOD || req.value == MI_DISP_EVENT_BACKLIGHT ||
+		   req.value == MI_DISP_EVENT_POWER || req.value == MI_DISP_EVENT_FPS) {
 		spin_lock(&event_lock);
 		if (cmd == MI_DISP_IOCTL_REGISTER_EVENT)
 			client->subscriptions[req.disp_id] |= BIT(req.value);

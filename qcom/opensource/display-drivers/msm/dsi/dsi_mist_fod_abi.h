@@ -8,7 +8,7 @@
 #include <linux/ioctl.h>
 #include <linux/types.h>
 
-/* Fixed-width subset of Xiaomi's mi_disp.h used by libmifpext_fod. */
+/* Fixed-width subset of Xiaomi's mi_disp.h for display and fingerprint clients. */
 struct mist_disp_request {
 	__u32 flag;
 	__u32 disp_id;
@@ -26,8 +26,10 @@ struct mist_disp_event {
 #define MI_DISP_IOCTL_DEREGISTER_EVENT	_IOW('D', 0x08, struct mist_disp_request)
 #define MI_DISP_IOCTL_SET_LOCAL_HBM	_IOW('D', 0x0e, struct mist_disp_request)
 
+#define MI_DISP_EVENT_POWER		0
 #define MI_DISP_EVENT_BACKLIGHT		1
 #define MI_DISP_EVENT_FOD		2
+#define MI_DISP_EVENT_FPS		4
 
 enum mist_lhbm_value {
 	LHBM_OFF_FINGER_UP = 0,
