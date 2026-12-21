@@ -5302,9 +5302,10 @@ static int cam_tfe_mgr_cmd(void *hw_mgr_priv, void *cmd_args)
 			break;
 		case CAM_ISP_HW_MGR_CMD_CTX_TYPE:
 			if (ctx->is_rdi_only_context)
-				isp_hw_cmd_args->u.ctx_type = CAM_ISP_CTX_RDI;
+				isp_hw_cmd_args->u.ctx_info.type = CAM_ISP_CTX_RDI;
 			else
-				isp_hw_cmd_args->u.ctx_type = CAM_ISP_CTX_PIX;
+				isp_hw_cmd_args->u.ctx_info.type = CAM_ISP_CTX_PIX;
+			isp_hw_cmd_args->u.ctx_info.bubble_recover_dis = false;
 			break;
 		case CAM_ISP_HW_MGR_GET_PACKET_OPCODE:
 			packet = (struct cam_packet *)
