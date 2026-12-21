@@ -1052,6 +1052,19 @@ static void sde_rotator_put_hw_resource(struct sde_rot_queue *queue,
 			entry->item.session_id, entry->item.sequence_id);
 }
 
+static int sde_rotator_worker(void *data)
+{
+	struct sched_param param = { .sched_priority = 5 };
+	int ret;
+
+	/* Set the priority in the worker's context, before servicing jobs. */
+	ret = sched_setscheduler(current, SCHED_FIFO, &param);
+	if (ret)
+		SDEROT_WARN("Failed to set %s priority: %d\n", current->comm, ret);
+
+	return kthread_worker_fn(data);
+}
+
 /*
  * caller will need to call sde_rotator_deinit_queue when
  * the function returns error
@@ -1060,8 +1073,6 @@ static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 {
 	int i, size, ret = 0;
 	char name[32];
-	struct sched_param param = { .sched_priority = 5 };
-
 	size = sizeof(struct sde_rot_queue) * mgr->queue_count;
 	mgr->commitq = devm_kzalloc(mgr->device, size, GFP_KERNEL);
 	if (!mgr->commitq)
@@ -1072,20 +1083,11 @@ static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 				mgr->device->id, i);
 		SDEROT_DBG("work queue name=%s\n", name);
 		kthread_init_worker(&mgr->commitq[i].rot_kw);
-		mgr->commitq[i].rot_thread = kthread_run(kthread_worker_fn,
+		mgr->commitq[i].rot_thread = kthread_run(sde_rotator_worker,
 				&mgr->commitq[i].rot_kw, name);
 		if (IS_ERR(mgr->commitq[i].rot_thread)) {
 			ret = -EPERM;
 			mgr->commitq[i].rot_thread = NULL;
-			break;
-		}
-
-		ret = sched_setscheduler(mgr->commitq[i].rot_thread,
-			SCHED_FIFO, &param);
-		if (ret) {
-			SDEROT_ERR(
-				"failed to set kthread priority for commitq %d\n",
-				ret);
 			break;
 		}
 
@@ -1103,20 +1105,11 @@ static int sde_rotator_init_queue(struct sde_rot_mgr *mgr)
 				mgr->device->id, i);
 		SDEROT_DBG("work queue name=%s\n", name);
 		kthread_init_worker(&mgr->doneq[i].rot_kw);
-		mgr->doneq[i].rot_thread = kthread_run(kthread_worker_fn,
+		mgr->doneq[i].rot_thread = kthread_run(sde_rotator_worker,
 				&mgr->doneq[i].rot_kw, name);
 		if (IS_ERR(mgr->doneq[i].rot_thread)) {
 			ret = -EPERM;
 			mgr->doneq[i].rot_thread = NULL;
-			break;
-		}
-
-		ret = sched_setscheduler(mgr->doneq[i].rot_thread,
-			SCHED_FIFO, &param);
-		if (ret) {
-			SDEROT_ERR(
-				"failed to set kthread priority for doneq %d\n",
-				ret);
 			break;
 		}
 
