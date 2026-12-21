@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Xiaomi touch knock interface from MiCode's Spinel kernel.
+ * Adapted for Mist on 2026-12-21.
+ */
+
 #include <linux/miscdevice.h>
 #include <linux/dma-mapping.h>
 #include <linux/poll.h>
