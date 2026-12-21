@@ -789,7 +789,11 @@ static int cam_isp_io_buf_get_entries_util(
 				io_cfg->resource_type);
 		}
 
-		*hw_mgr_res = &buf_info->res_list_isp_out[buf_info->out_map[res_id]];
+		/* TFE keeps outputs indexed by port ID, unlike VFE and SFE. */
+		if (buf_info->base->hw_type != CAM_ISP_HW_TYPE_TFE)
+			res_id = buf_info->out_map[res_id];
+
+		*hw_mgr_res = &buf_info->res_list_isp_out[res_id];
 		if ((*hw_mgr_res)->res_type == CAM_ISP_RESOURCE_UNINT) {
 			CAM_ERR(CAM_ISP, "io res id:%d not valid",
 				io_cfg->resource_type);
@@ -1249,7 +1253,10 @@ int cam_isp_add_io_buffers(struct cam_isp_io_buf_info   *io_info)
 				return -EINVAL;
 			}
 
-			res = hw_mgr_res->hw_res[io_info->base->split_id];
+			if (io_info->base->hw_type == CAM_ISP_HW_TYPE_TFE)
+				res = cam_isp_get_res_for_hw(hw_mgr_res, io_info->base->idx);
+			else
+				res = hw_mgr_res->hw_res[io_info->base->split_id];
 			if (!res)
 				continue;
 

@@ -792,6 +792,7 @@ static void cam_tfe_mgr_add_base_info(
 	if (!ctx->num_base) {
 		ctx->base[0].split_id = split_id;
 		ctx->base[0].idx      = base_idx;
+		ctx->base[0].hw_type  = CAM_ISP_HW_TYPE_TFE;
 		ctx->num_base++;
 		CAM_DBG(CAM_ISP,
 			"Add split id = %d for base idx = %d num_base=%d",
@@ -812,6 +813,7 @@ static void cam_tfe_mgr_add_base_info(
 		if (i == ctx->num_base) {
 			ctx->base[ctx->num_base].split_id = split_id;
 			ctx->base[ctx->num_base].idx      = base_idx;
+			ctx->base[ctx->num_base].hw_type  = CAM_ISP_HW_TYPE_TFE;
 			ctx->num_base++;
 			CAM_DBG(CAM_ISP,
 				"Add split_id=%d for base idx=%d num_base=%d",
