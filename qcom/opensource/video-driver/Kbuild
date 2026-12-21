@@ -1,1 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+ifeq ($(CONFIG_ARCH_RAVELIN),y)
+obj-m := parrot/
+else
 obj-m := msm_video/ video/
+endif
