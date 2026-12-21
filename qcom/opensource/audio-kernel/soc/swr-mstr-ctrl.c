@@ -3010,6 +3010,14 @@ static int swrm_master_init(struct swr_mstr_ctrl *swrm)
 		value[len++] = swrm->ee_val;
 	}
 
+#ifdef CONFIG_SWRM_VER_1P7
+	/* The 1.7 controller starts the bus through MCP_BUS_CTRL. */
+	if (swrm->version == SWRM_VERSION_1_7) {
+		reg[len] = SWRM_MCP_BUS_CTRL;
+		value[len++] = 0x2 << swrm->ee_val;
+	}
+#endif
+
 	if (swrm->master_id == MASTER_ID_BT) {
 		/* Enable self_gen_frame_sync. */
 		reg[len] = SWRM_SELF_GENERATE_FRAME_SYNC;
@@ -3164,6 +3172,7 @@ static int swrm_probe(struct platform_device *pdev)
 	struct clk *lpass_core_audio = NULL;
 	struct proc_dir_entry *swr_mstr_ctrl_regdump_file = NULL;
 	u32 swrm_hw_ver = 0;
+	bool has_dt_version;
 
 	/* Allocate soundwire master driver structure */
 	swrm = devm_kzalloc(&pdev->dev, sizeof(struct swr_mstr_ctrl),
@@ -3201,11 +3210,9 @@ static int swrm_probe(struct platform_device *pdev)
 	ret = of_property_read_u32(pdev->dev.of_node,
 				"qcom,swr-master-version",
 				&swrm->version);
-	if (ret) {
-		dev_dbg(&pdev->dev, "%s: swrm version not defined, use default\n",
-			 __func__);
+	has_dt_version = !ret;
+	if (!has_dt_version)
 		swrm->version = SWRM_VERSION_2_0;
-	}
 	ret = of_property_read_u32(pdev->dev.of_node, "qcom,swr_master_id",
 				&swrm->master_id);
 	if (ret) {
@@ -3504,6 +3511,8 @@ static int swrm_probe(struct platform_device *pdev)
 				& SWRM_COMP_PARAMS_WR_FIFO_DEPTH) >> 10);
 
 	swrm_hw_ver = swr_master_read(swrm, SWRM_COMP_HW_VERSION);
+	if (!has_dt_version && swrm_hw_ver == SWRM_VERSION_1_7)
+		swrm->version = swrm_hw_ver;
 	if (swrm->version != swrm_hw_ver)
 		dev_info(&pdev->dev,
 			 "%s: version specified in dtsi: 0x%x not match with HW read version 0x%x\n",
@@ -3800,7 +3809,8 @@ static int swrm_runtime_resume(struct device *dev)
 			swr_master_write(swrm,
 				SWRM_CLK_CTRL(swrm->ee_val), 0x01);
 #else
-			swr_master_write(swrm, SWRM_MCP_BUS_CTRL, 0x2);
+			swr_master_write(swrm, SWRM_MCP_BUS_CTRL,
+				swrm->version == SWRM_VERSION_1_7 ? 0x2 << swrm->ee_val : 0x2);
 #endif
 			/* clear and enable bus clash interrupt */
 			swr_master_write(swrm,
