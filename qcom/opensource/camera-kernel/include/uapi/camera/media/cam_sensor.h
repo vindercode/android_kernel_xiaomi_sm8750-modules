@@ -133,6 +133,7 @@ enum cam_sensor_packet_opcodes {
 	CAM_SENSOR_PACKET_OPCODE_SENSOR_REG_BANK_LOCK,
 	CAM_SENSOR_PACKET_OPCODE_SENSOR_BUBBLE_UPDATE,
 	CAM_SENSOR_PACKET_OPCODE_SENSOR_DEFERRED_META,
+	CAM_SENSOR_PACKET_OPCODE_SENSOR_RESCONFIG = 126,
 	CAM_SENSOR_PACKET_OPCODE_SENSOR_NOP = 127,
 };
 
@@ -368,6 +369,16 @@ struct cam_cmd_i2c_info {
 
 #define CAM_CSIPHY_T3_PREPARE_NS_MASK              BIT(0)
 #define CAM_CSIPHY_T3_PREAMBLE_NS_MASK             BIT(1)
+
+/* Version 1 standalone resolution command, before per-frame metadata. */
+struct cam_sensor_res_info_v1 {
+	__u32 version;
+	__u16 res_index;
+	__u16 num_batched_frames;
+	__u32 num_valid_params;
+	__u32 valid_param_mask;
+	__u16 params[4];
+} __attribute__((packed));
 
 /**
  * struct cam_cmd_sensor_res_info - Contains sensor res info

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2017-2021, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
@@ -337,6 +338,20 @@ static int32_t cam_sensor_generic_blob_handler(void *user_data,
 	return rc;
 }
 
+static int cam_sensor_handle_res_info_v1(void *user_data, uint32_t blob_type,
+					 uint32_t blob_size, uint8_t *blob_data)
+{
+	const struct cam_sensor_res_info_v1 *info = (const void *)blob_data;
+	struct cam_sensor_ctrl_t *s_ctrl = user_data;
+
+	if (blob_type != CAM_SENSOR_GENERIC_BLOB_RES_INFO ||
+	    blob_size != sizeof(*info) || info->version != 1)
+		return -EINVAL;
+
+	s_ctrl->num_batched_frames = info->num_batched_frames;
+	return 0;
+}
+
 static int32_t cam_sensor_pkt_parse(struct cam_sensor_ctrl_t *s_ctrl,
 	void *arg)
 {
@@ -421,6 +436,23 @@ static int32_t cam_sensor_pkt_parse(struct cam_sensor_ctrl_t *s_ctrl,
 			csl_packet->header.op_code & 0xFFFFFF,
 			s_ctrl->sensor_name);
 		rc = -EINVAL;
+		goto end;
+	}
+
+	cmd_desc = (struct cam_cmd_buf_desc *)
+		((uint8_t *)&csl_packet->payload + csl_packet->cmd_buf_offset);
+
+	if ((csl_packet->header.op_code & 0xFFFFFF) ==
+	    CAM_SENSOR_PACKET_OPCODE_SENSOR_RESCONFIG) {
+		if (csl_packet->num_cmd_buf != 1 ||
+		    cam_packet_util_validate_cmd_desc(cmd_desc) ||
+		    cmd_desc->length != sizeof(uint32_t) + sizeof(struct cam_sensor_res_info_v1)) {
+			rc = -EINVAL;
+			goto end;
+		}
+
+		rc = cam_packet_util_process_generic_cmd_buffer(cmd_desc,
+			cam_sensor_handle_res_info_v1, s_ctrl);
 		goto end;
 	}
 
@@ -587,10 +619,6 @@ static int32_t cam_sensor_pkt_parse(struct cam_sensor_ctrl_t *s_ctrl,
 		rc = -EINVAL;
 		goto end;
 	}
-
-	cmd_desc = (struct cam_cmd_buf_desc *)
-		((uint8_t *)&csl_packet->payload +
-		csl_packet->cmd_buf_offset);
 
 	CAM_DBG(CAM_SENSOR, "cam:%d req:%llu number of command buffers:%d",
 		s_ctrl->soc_info.index, csl_packet->header.request_id,
