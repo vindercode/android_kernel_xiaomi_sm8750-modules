@@ -1840,6 +1840,10 @@ static int wcd937x_event_notify(struct notifier_block *block,
 		}
 		wcd937x->mbhc->wcd_mbhc.deinit_in_progress = false;
 		break;
+	case BOLERO_SLV_EVT_CLK_NOTIFY:
+		/* WCD937x does not select its RX clock through this notifier. */
+		dev_dbg(component->dev, "LPASS RX clock notification %lu\n", val >> 16);
+		return NOTIFY_DONE;
 	default:
 		dev_err(component->dev, "%s: invalid event %d\n", __func__,
 			event);
