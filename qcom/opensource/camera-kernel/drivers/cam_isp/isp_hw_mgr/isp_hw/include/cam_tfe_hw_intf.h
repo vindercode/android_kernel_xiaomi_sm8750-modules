@@ -244,6 +244,9 @@ struct cam_tfe_irq_evt_payload {
 	uint32_t                   last_consumed_addr;
 };
 
+/* Number of registered TFE devices, including fused-off instances. */
+uint32_t cam_tfe_get_num_tfe_hws(void);
+
 /*
  * cam_tfe_hw_init()
  *

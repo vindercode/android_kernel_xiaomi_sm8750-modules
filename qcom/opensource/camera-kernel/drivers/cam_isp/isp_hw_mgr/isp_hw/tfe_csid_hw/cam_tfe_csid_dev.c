@@ -4,9 +4,11 @@
  * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <dt-bindings/msm-camera.h>
 #include <linux/slab.h>
 #include <linux/mod_devicetable.h>
 #include <linux/of_device.h>
+#include "cam_cpas_api.h"
 #include "cam_tfe_csid_core.h"
 #include "cam_tfe_csid_dev.h"
 #include "cam_tfe_csid_hw_intf.h"
@@ -59,6 +61,12 @@ static int cam_tfe_csid_component_bind(struct device *dev,
 	if (rc || csid_dev_idx >= CAM_TFE_CSID_HW_NUM_MAX) {
 		CAM_ERR(CAM_ISP, "Invalid TFE CSID cell-index");
 		rc = -EINVAL;
+		goto free_dev;
+	}
+
+	if (!cam_cpas_is_feature_supported(CAM_CPAS_ISP_FUSE,
+		BIT(csid_dev_idx), NULL)) {
+		CAM_DBG(CAM_ISP, "TFE CSID[%u] fused off", csid_dev_idx);
 		goto free_dev;
 	}
 
@@ -120,10 +128,8 @@ void cam_tfe_csid_component_unbind(struct device *dev,
 
 	csid_dev = (struct cam_tfe_csid_hw *)platform_get_drvdata(pdev);
 
-	if (!csid_dev) {
-		CAM_ERR(CAM_ISP, "Error No data in csid_dev");
+	if (!csid_dev)
 		return;
-	}
 
 	csid_hw_intf = csid_dev->hw_intf;
 	csid_hw_info = csid_dev->hw_info;

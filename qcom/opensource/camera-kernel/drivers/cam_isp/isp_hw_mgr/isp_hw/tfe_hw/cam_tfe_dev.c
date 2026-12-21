@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/atomic.h>
+#include <dt-bindings/msm-camera.h>
 #include <linux/slab.h>
 #include <linux/mod_devicetable.h>
 #include <linux/of_device.h>
+#include "cam_cpas_api.h"
 #include "cam_tfe_dev.h"
 #include "cam_tfe_core.h"
 #include "cam_tfe_soc.h"
@@ -14,6 +17,7 @@
 #include "camera_main.h"
 #include "cam_mem_mgr_api.h"
 
+static atomic_t num_tfe_hws = ATOMIC_INIT(0);
 static struct cam_isp_hw_intf_data  cam_tfe_hw_list[CAM_TFE_HW_NUM_MAX];
 
 static int cam_tfe_component_bind(struct device *dev,
@@ -40,6 +44,12 @@ static int cam_tfe_component_bind(struct device *dev,
 	if (rc || tfe_hw_intf->hw_idx >= CAM_TFE_HW_NUM_MAX) {
 		CAM_ERR(CAM_ISP, "Invalid TFE cell-index");
 		rc = -EINVAL;
+		goto free_tfe_hw_intf;
+	}
+
+	if (!cam_cpas_is_feature_supported(CAM_CPAS_ISP_FUSE,
+		BIT(tfe_hw_intf->hw_idx), NULL)) {
+		CAM_DBG(CAM_ISP, "TFE[%u] fused off", tfe_hw_intf->hw_idx);
 		goto free_tfe_hw_intf;
 	}
 
@@ -149,10 +159,8 @@ static void cam_tfe_component_unbind(struct device *dev,
 	struct platform_device *pdev = to_platform_device(dev);
 
 	tfe_hw_intf = platform_get_drvdata(pdev);
-	if (!tfe_hw_intf) {
-		CAM_ERR(CAM_ISP, "Error! No data in pdev");
+	if (!tfe_hw_intf)
 		return;
-	}
 
 	CAM_DBG(CAM_ISP, "type %d index %d",
 		tfe_hw_intf->hw_type, tfe_hw_intf->hw_idx);
@@ -198,14 +206,23 @@ const static struct component_ops cam_tfe_component_ops = {
 	.unbind = cam_tfe_component_unbind,
 };
 
+uint32_t cam_tfe_get_num_tfe_hws(void)
+{
+	return atomic_read(&num_tfe_hws);
+}
+
 int cam_tfe_probe(struct platform_device *pdev)
 {
 	int rc = 0;
 
 	CAM_DBG(CAM_ISP, "Adding TFE component");
+	/* component_add() can synchronously bind the ISP manager. */
+	atomic_inc(&num_tfe_hws);
 	rc = component_add(&pdev->dev, &cam_tfe_component_ops);
-	if (rc)
+	if (rc) {
+		atomic_dec(&num_tfe_hws);
 		CAM_ERR(CAM_ISP, "failed to add component rc: %d", rc);
+	}
 
 	return rc;
 }
@@ -213,6 +230,7 @@ int cam_tfe_probe(struct platform_device *pdev)
 int cam_tfe_remove(struct platform_device *pdev)
 {
 	component_del(&pdev->dev, &cam_tfe_component_ops);
+	atomic_dec(&num_tfe_hws);
 	return 0;
 }
 

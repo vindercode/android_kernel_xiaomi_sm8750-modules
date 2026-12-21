@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2019-2022, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
@@ -6338,6 +6339,7 @@ static void cam_req_mgr_process_tfe_worker(struct work_struct *w)
 
 int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 {
+	uint32_t num_tfe_functional;
 	int rc = -EFAULT;
 	int i, j;
 	struct cam_iommu_handle cdm_handles;
@@ -6390,6 +6392,7 @@ int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 		return -EINVAL;
 	}
 
+	num_tfe_functional = j;
 	g_tfe_hw_mgr.support_consumed_addr = support_consumed_addr;
 	/* fill csid hw intf information */
 	for (i = 0, j = 0; i < CAM_TFE_CSID_HW_NUM_MAX; i++) {
@@ -6501,6 +6504,15 @@ int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 		goto end;
 	}
 
+	/* CamX queries TFE availability through the IFE subpart counters. */
+	rc = cam_cpas_prepare_subpart_info(CAM_IFE_HW_IDX,
+		cam_tfe_get_num_tfe_hws(), num_tfe_functional);
+	if (rc) {
+		CAM_ERR(CAM_ISP, "Failed to publish TFE counts, rc: %d", rc);
+		cam_req_mgr_workq_destroy(&g_tfe_hw_mgr.workq);
+		goto end;
+	}
+
 	/* fill return structure */
 	hw_mgr_intf->hw_mgr_priv = &g_tfe_hw_mgr;
 	hw_mgr_intf->hw_get_caps = cam_tfe_mgr_get_hw_caps;
@@ -6546,6 +6558,8 @@ secure_fail:
 void cam_tfe_hw_mgr_deinit(void)
 {
 	int i = 0;
+
+	cam_cpas_prepare_subpart_info(CAM_IFE_HW_IDX, 0, 0);
 
 	cam_req_mgr_workq_destroy(&g_tfe_hw_mgr.workq);
 	g_tfe_hw_mgr.debug_cfg.dentry = NULL;
