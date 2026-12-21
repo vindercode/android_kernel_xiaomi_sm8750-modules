@@ -422,6 +422,29 @@ static u32 msm_vidc_encoder_arp_size_ar50lt(struct msm_vidc_inst *inst)
 	return size;
 }
 
+static u32 msm_vidc_encoder_vpss_size_ar50lt(struct msm_vidc_inst *inst)
+{
+	u32 width, height, size;
+	bool scale, blur, ten_bit;
+
+	if (!inst || !inst->core || !inst->capabilities) {
+		d_vpr_e("%s: invalid params\n", __func__);
+		return 0;
+	}
+
+	/* VPSS operates before output rotation. */
+	width = inst->fmts[OUTPUT_PORT].fmt.pix_mp.width;
+	height = inst->fmts[OUTPUT_PORT].fmt.pix_mp.height;
+	if (is_rotation_90_or_270(inst))
+		swap(width, height);
+
+	scale = is_scaling_enabled(inst);
+	blur = inst->capabilities->cap[BLUR_TYPES].value != VIDC_BLUR_NONE;
+	ten_bit = is_10bit_colorformat(inst->capabilities->cap[PIX_FMTS].value);
+	HFI_BUFFER_VPSS_ENC(size, width, height, scale, blur, ten_bit);
+	return size;
+}
+
 struct msm_vidc_buf_type_handle {
 	enum msm_vidc_buffer_type type;
 	u32 (*handle)(struct msm_vidc_inst *inst);
@@ -456,6 +479,7 @@ int msm_buffer_size_ar50lt(struct msm_vidc_inst *inst,
 		{MSM_VIDC_BUF_LINE,            msm_vidc_encoder_line_size_ar50lt         },
 		{MSM_VIDC_BUF_DPB,             msm_vidc_encoder_dpb_size_ar50lt          },
 		{MSM_VIDC_BUF_ARP,             msm_vidc_encoder_arp_size_ar50lt         },
+		{MSM_VIDC_BUF_VPSS,            msm_vidc_encoder_vpss_size_ar50lt        },
 	};
 
 	if (is_decode_session(inst)) {
@@ -573,6 +597,10 @@ int msm_buffer_min_count_ar50lt(struct msm_vidc_inst *inst,
 	case MSM_VIDC_BUF_PERSIST:
 	case MSM_VIDC_BUF_ARP:
 		count = msm_vidc_internal_buffer_count(inst, buffer_type);
+		break;
+	case MSM_VIDC_BUF_VPSS:
+		if (is_encode_session(inst) && msm_vidc_encoder_vpss_size_ar50lt(inst))
+			count = msm_vidc_internal_buffer_count(inst, buffer_type);
 		break;
 	case MSM_VIDC_BUF_DPB:
 		count = msm_buffer_dpb_count(inst);
