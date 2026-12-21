@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* OCA72559 register map from the OCS Technology driver in MiCode Spinel. */
+
 #ifndef __OCA72XXX_PID_09_REG_H__
 #define __OCA72XXX_PID_09_REG_H__
 
