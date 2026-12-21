@@ -470,8 +470,11 @@ int hfi_cmd_ubwc_config_ext(int client_handle, uint32_t *ubwc_ipe_cfg,
 		return rc;
 	}
 
-	size = sizeof(struct hfi_cmd_prop) +
-		sizeof(struct hfi_cmd_ubwc_cfg_ext);
+	/* LX7 firmware accepts only the BPS and IPE pairs. */
+	if (hfi->legacy_lx7)
+		size = sizeof(struct hfi_cmd_prop) + offsetof(struct hfi_cmd_ubwc_cfg_ext, ofe);
+	else
+		size = sizeof(struct hfi_cmd_prop) + sizeof(struct hfi_cmd_ubwc_cfg_ext);
 
 	CAM_DBG(CAM_HFI,
 		"[%s] hfi hdl: %d size of ubwc %u, ubwc_ipe_cfg[rd-0x%x,wr-0x%x] ubwc_bps_cfg[rd-0x%x,wr-0x%x] ubwc_ofe_cfg[rd-0x%x,wr-0x%x]",
@@ -493,8 +496,10 @@ int hfi_cmd_ubwc_config_ext(int client_handle, uint32_t *ubwc_ipe_cfg,
 	prop_ref_data[2] = ubwc_bps_cfg[1];
 	prop_ref_data[3] = ubwc_ipe_cfg[0];
 	prop_ref_data[4] = ubwc_ipe_cfg[1];
-	prop_ref_data[5] = ubwc_ofe_cfg[0];
-	prop_ref_data[6] = ubwc_ofe_cfg[1];
+	if (!hfi->legacy_lx7) {
+		prop_ref_data[5] = ubwc_ofe_cfg[0];
+		prop_ref_data[6] = ubwc_ofe_cfg[1];
+	}
 	hfi_write_cmd(client_handle, prop);
 	CAM_MEM_FREE(prop);
 
@@ -590,11 +595,12 @@ int hfi_set_fw_dump_levels(int client_handle, uint32_t hang_dump_lvl,
 	/* Write hang dump level */
 	hfi_write_cmd(client_handle, prop);
 
-	/* Update and write ramdump level */
-	prop_ref_data[0] = HFI_PROP_SYS_ICP_RAMDUMP_MODE;
-	prop_ref_data[1] = ram_dump_lvl;
-
-	hfi_write_cmd(client_handle, prop);
+	/* The original LX7 protocol only supports the hang dump property. */
+	if (!hfi->legacy_lx7) {
+		prop_ref_data[0] = HFI_PROP_SYS_ICP_RAMDUMP_MODE;
+		prop_ref_data[1] = ram_dump_lvl;
+		hfi_write_cmd(client_handle, prop);
+	}
 	CAM_DBG(CAM_HFI,
 		"[%s] hfi hdl: %d prop->size = %d prop->pkt_type = %d prop->num_prop = %d hang_dump_lvl = %u ram_dump_lvl = %u",
 		hfi->client_name, client_handle, fw_dump_level_switch_prop->size,
@@ -943,7 +949,8 @@ int cam_hfi_init(int client_handle, struct hfi_mem_info *hfi_mem,
 	cmd_q_hdr = &qtbl->q_hdr[Q_CMD];
 	cmd_q_hdr->qhdr_status = QHDR_ACTIVE;
 	cmd_q_hdr->qhdr_start_addr = hfi_mem->cmd_q.iova;
-	cmd_q_hdr->qhdr_q_size =  ICP_CMD_Q_SIZE_IN_BYTES >> BYTE_WORD_SHIFT;
+	cmd_q_hdr->qhdr_q_size =
+		(hfi->legacy_lx7 ? SZ_4K : ICP_CMD_Q_SIZE_IN_BYTES) >> BYTE_WORD_SHIFT;
 	cmd_q_hdr->qhdr_pkt_size = ICP_HFI_VAR_SIZE_PKT;
 	cmd_q_hdr->qhdr_pkt_drop_cnt = RESET;
 	cmd_q_hdr->qhdr_read_idx = RESET;
@@ -953,7 +960,8 @@ int cam_hfi_init(int client_handle, struct hfi_mem_info *hfi_mem,
 	msg_q_hdr = &qtbl->q_hdr[Q_MSG];
 	msg_q_hdr->qhdr_status = QHDR_ACTIVE;
 	msg_q_hdr->qhdr_start_addr = hfi_mem->msg_q.iova;
-	msg_q_hdr->qhdr_q_size = ICP_MSG_Q_SIZE_IN_BYTES >> BYTE_WORD_SHIFT;
+	msg_q_hdr->qhdr_q_size =
+		(hfi->legacy_lx7 ? SZ_4K : ICP_MSG_Q_SIZE_IN_BYTES) >> BYTE_WORD_SHIFT;
 	msg_q_hdr->qhdr_pkt_size = ICP_HFI_VAR_SIZE_PKT;
 	msg_q_hdr->qhdr_pkt_drop_cnt = RESET;
 	msg_q_hdr->qhdr_read_idx = RESET;
@@ -1206,7 +1214,7 @@ static int hfi_get_free_index(uint32_t *free_index)
 	return -EUSERS;
 }
 
-int cam_hfi_register(int *client_handle, const char *client_name)
+int cam_hfi_register(int *client_handle, const char *client_name, bool legacy_lx7)
 {
 	struct hfi_info *hfi = NULL;
 	int hfi_index, rc = 0;
@@ -1251,6 +1259,7 @@ int cam_hfi_register(int *client_handle, const char *client_name)
 		goto hfi_failed_state;
 	}
 
+	hfi->legacy_lx7 = legacy_lx7;
 	g_hfi.hfi[hfi_index] = hfi;
 	g_hfi.num_hfi++;
 	*client_handle = HFI_GET_CLIENT_HANDLE(hfi_index);

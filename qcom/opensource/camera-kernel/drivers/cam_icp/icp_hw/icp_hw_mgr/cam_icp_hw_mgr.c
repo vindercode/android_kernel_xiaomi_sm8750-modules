@@ -9903,7 +9903,8 @@ static int cam_icp_mgr_register_hfi_client(struct cam_icp_hw_mgr *hw_mgr)
 	}
 
 	hw_mgr->hfi_handle = HFI_HANDLE_INIT_VALUE;
-	rc = cam_hfi_register(&hw_mgr->hfi_handle, hw_mgr->hw_mgr_name);
+	rc = cam_hfi_register(&hw_mgr->hfi_handle, hw_mgr->hw_mgr_name,
+		hw_mgr->legacy_lx7);
 	if (rc) {
 		CAM_ERR(CAM_ICP, "[%s] Fail to register hw mgr as hfi client rc=%d",
 			hw_mgr->hw_mgr_name, rc);

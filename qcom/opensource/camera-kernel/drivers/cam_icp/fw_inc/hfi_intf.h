@@ -128,10 +128,11 @@ int cam_hfi_init(int client_handle, struct hfi_mem_info *hfi_mem,
  * cam_hfi_register() - function to register user as hfi client and retrieve handle
  * @client_handle: client handle to be retrieved
  * @client_name: Name of the client to be registered
+ * @legacy_lx7: Use the original Titan 640 LX7 protocol
  *
  * Returns success(zero)/failure(non zero)
  */
-int cam_hfi_register(int *client_handle, const char *client_name);
+int cam_hfi_register(int *client_handle, const char *client_name, bool legacy_lx7);
 
 /**
  * cam_hfi_unregister() - function to unregister hfi client

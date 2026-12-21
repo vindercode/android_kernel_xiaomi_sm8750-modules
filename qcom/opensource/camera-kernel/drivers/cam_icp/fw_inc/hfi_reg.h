@@ -287,6 +287,7 @@ struct hfi_qtbl {
  * @cmd_q_state: State of command queue
  * @msg_q_state: State of message queue
  * @dbg_q_state: State of debug queue
+ * @legacy_lx7: Use the original Titan 640 LX7 protocol
  */
 struct hfi_info {
 	struct hfi_mem_info map;
@@ -305,6 +306,7 @@ struct hfi_info {
 	bool cmd_q_state;
 	bool msg_q_state;
 	bool dbg_q_state;
+	bool legacy_lx7;
 };
 
 #endif /* _CAM_HFI_REG_H_ */
