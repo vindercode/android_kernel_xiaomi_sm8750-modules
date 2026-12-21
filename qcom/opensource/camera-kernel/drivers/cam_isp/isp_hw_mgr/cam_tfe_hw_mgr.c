@@ -6421,8 +6421,9 @@ int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 		return -EINVAL;
 	}
 
-	if (cam_smmu_get_handle("cam-secure",
-		&g_tfe_hw_mgr.mgr_common.img_iommu_hdl_secure)) {
+	rc = cam_smmu_get_handle("cam-secure",
+		&g_tfe_hw_mgr.mgr_common.img_iommu_hdl_secure);
+	if (rc) {
 		CAM_ERR(CAM_ISP, "Failed to get secure iommu handle");
 		goto secure_fail;
 	}
@@ -6478,8 +6479,10 @@ int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 		g_tfe_hw_mgr.ctx_pool[i].ctx_index = i;
 		g_tfe_hw_mgr.ctx_pool[i].hw_mgr = &g_tfe_hw_mgr;
 
-		cam_tasklet_init(&g_tfe_hw_mgr.mgr_common.tasklet_pool[i],
+		rc = cam_tasklet_init(&g_tfe_hw_mgr.mgr_common.tasklet_pool[i],
 			&g_tfe_hw_mgr.ctx_pool[i], i);
+		if (rc)
+			goto end;
 		g_tfe_hw_mgr.ctx_pool[i].common.tasklet_info =
 			g_tfe_hw_mgr.mgr_common.tasklet_pool[i];
 
@@ -6523,8 +6526,9 @@ int cam_tfe_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 end:
 	if (rc) {
 		for (i = 0; i < CAM_TFE_CTX_MAX; i++) {
-			cam_tasklet_deinit(
-				&g_tfe_hw_mgr.mgr_common.tasklet_pool[i]);
+			if (g_tfe_hw_mgr.mgr_common.tasklet_pool[i])
+				cam_tasklet_deinit(
+					&g_tfe_hw_mgr.mgr_common.tasklet_pool[i]);
 			CAM_MEM_FREE(g_tfe_hw_mgr.ctx_pool[i].cdm_cmd);
 			g_tfe_hw_mgr.ctx_pool[i].cdm_cmd = NULL;
 			g_tfe_hw_mgr.ctx_pool[i].common.tasklet_info = NULL;
