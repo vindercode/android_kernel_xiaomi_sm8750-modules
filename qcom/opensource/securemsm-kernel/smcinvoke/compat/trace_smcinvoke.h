@@ -485,13 +485,9 @@ TRACE_EVENT(smcinvoke_release,
 );
 
 #endif /* _TRACE_SMCINVOKE_H */
-/*
-* Path must be relative to location of 'define_trace.h' header in kernel
-* Define path if not defined in bazel file
- */
+/* Kbuild adds the SecureMSM module root to the include path. */
 #ifndef SMCINVOKE_TRACE_INCLUDE_PATH
-#define SMCINVOKE_TRACE_INCLUDE_PATH \
-	../../../../vendor/qcom/opensource/securemsm-kernel/smcinvoke/compat
+#define SMCINVOKE_TRACE_INCLUDE_PATH smcinvoke/compat
 #endif
 
 #undef TRACE_INCLUDE_PATH
