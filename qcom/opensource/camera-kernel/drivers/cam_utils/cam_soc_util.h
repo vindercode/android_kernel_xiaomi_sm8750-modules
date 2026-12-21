@@ -258,6 +258,7 @@ struct cam_soc_gpio_data {
  *                          other devices. Set rate on these clocks needs to go
  *                          through camera clk wrapper for aggregation.
  * @prev_clk_level          Last vote level
+ * @aggregate_src_id:       Common rate group for the source clock
  * @src_clk_idx:            Source clock index that is rate-controllable
  * @applied_src_clk_rates:  Applied src clock rates for SW and HW client
  * @clk_level_valid:        Indicates whether corresponding level is valid
@@ -333,6 +334,7 @@ struct cam_hw_soc_info {
 	int32_t                         clk_rate[CAM_MAX_VOTE][CAM_SOC_MAX_CLK];
 	uint32_t                        clk_id[CAM_SOC_MAX_CLK];
 	uint32_t                        shared_clk_mask;
+	uint32_t                        aggregate_src_id;
 	int32_t                         prev_clk_level;
 	int32_t                         src_clk_idx;
 	struct cam_soc_util_clk_rates   applied_src_clk_rates;

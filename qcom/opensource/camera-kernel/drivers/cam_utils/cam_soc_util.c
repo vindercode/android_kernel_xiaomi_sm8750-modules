@@ -46,6 +46,7 @@ module_param(skip_mmrm_set_rate, uint, 0644);
  *
  * @list:           List pointer to point to next shared clk entry
  * @clk_id:         Clk Id of this clock
+ * @aggregate_id:   Common rate group for distinct source clocks, or zero
  * @curr_clk_rate:  Current clock rate set for this clock
  * @client_list:    List of clients registered to this shared clock entry
  * @num_clients:    Number of registered clients
@@ -62,6 +63,7 @@ module_param(skip_mmrm_set_rate, uint, 0644);
 struct cam_clk_wrapper_clk {
 	struct list_head list;
 	uint32_t clk_id;
+	uint32_t aggregate_id;
 	int64_t curr_clk_rate;
 	struct list_head client_list;
 	uint32_t num_clients;
@@ -1009,6 +1011,27 @@ static int cam_soc_util_set_sw_client_rate_through_mmrm(
 }
 #endif
 
+static u32 cam_soc_util_aggregate_id(struct cam_hw_soc_info *soc_info, u32 clk_id)
+{
+	int idx = soc_info->src_clk_idx;
+
+	if (idx >= 0 && idx < soc_info->num_clk && soc_info->clk_id[idx] == clk_id)
+		return soc_info->aggregate_src_id;
+
+	return 0;
+}
+
+static bool cam_soc_util_clock_matches(struct cam_clk_wrapper_clk *entry,
+	struct cam_hw_soc_info *soc_info, u32 clk_id)
+{
+	u32 group = cam_soc_util_aggregate_id(soc_info, clk_id);
+
+	if (group || entry->aggregate_id)
+		return entry->aggregate_id == group;
+
+	return entry->clk_id == clk_id;
+}
+
 static int cam_soc_util_clk_wrapper_register_entry(
 	uint32_t clk_id, struct clk *clk, bool is_src_clk,
 	struct cam_hw_soc_info *soc_info, int64_t min_clk_rate,
@@ -1025,7 +1048,7 @@ static int cam_soc_util_clk_wrapper_register_entry(
 		CAM_DBG(CAM_UTIL, "Clk list id %d num clients %d",
 			wrapper_clk->clk_id, wrapper_clk->num_clients);
 
-		if (wrapper_clk->clk_id == clk_id) {
+		if (cam_soc_util_clock_matches(wrapper_clk, soc_info, clk_id)) {
 			clock_found = true;
 			list_for_each_entry(wrapper_client,
 				&wrapper_clk->client_list, list) {
@@ -1059,6 +1082,7 @@ static int cam_soc_util_clk_wrapper_register_entry(
 
 		strscpy(wrapper_clk->name, clk_name, CAM_MAX_CLK_NAME_LEN);
 		wrapper_clk->clk_id = clk_id;
+		wrapper_clk->aggregate_id = cam_soc_util_aggregate_id(soc_info, clk_id);
 		INIT_LIST_HEAD(&wrapper_clk->list);
 		INIT_LIST_HEAD(&wrapper_clk->client_list);
 		list_add_tail(&wrapper_clk->list, &wrapper_clk_list);
@@ -1120,7 +1144,7 @@ static int cam_soc_util_clk_wrapper_unregister_entry(
 		CAM_DBG(CAM_UTIL, "Clk list id %d num clients %d",
 			wrapper_clk->clk_id, wrapper_clk->num_clients);
 
-		if (wrapper_clk->clk_id == clk_id) {
+		if (cam_soc_util_clock_matches(wrapper_clk, soc_info, clk_id)) {
 			clock_found = true;
 			list_for_each_entry(wrapper_client,
 				&wrapper_clk->client_list, list) {
@@ -1195,7 +1219,7 @@ static int cam_soc_util_clk_wrapper_set_clk_rate(
 	list_for_each_entry(wrapper_clk, &wrapper_clk_list, list) {
 		CAM_DBG(CAM_UTIL, "Clk list id %d num clients %d",
 			wrapper_clk->clk_id, wrapper_clk->num_clients);
-		if (wrapper_clk->clk_id == clk_id) {
+		if (cam_soc_util_clock_matches(wrapper_clk, soc_info, clk_id)) {
 			clk_found = true;
 			break;
 		}
@@ -1754,8 +1778,10 @@ static int cam_soc_util_set_clk_rate(struct cam_hw_soc_info *soc_info,
 				"Dev %s clk %s id %d Set Shared clk %ld",
 				soc_info->dev_name, clk_name, clk_id,
 				clk_rate_round);
-			cam_soc_util_clk_wrapper_set_clk_rate(
+			rc = cam_soc_util_clk_wrapper_set_clk_rate(
 				clk_id, soc_info, clk, clk_rate_round);
+			if (rc)
+				return rc;
 		} else {
 			bool set_rate_finish = false;
 
@@ -2666,6 +2692,30 @@ static int cam_soc_util_get_dt_clk_info(struct cam_hw_soc_info *soc_info)
 
 		CAM_DBG(CAM_UTIL, "Dev %s shared clk mask 0x%x",
 			soc_info->dev_name, soc_info->shared_clk_mask);
+	}
+
+	/* Ravelin TFE clocks have different IDs but vote on the same source. */
+	soc_info->aggregate_src_id = 0;
+	if (of_property_present(of_node, "agg-clks")) {
+		u32 pairs[CAM_SOC_MAX_CLK * 2];
+
+		if (of_property_count_u32_elems(of_node, "agg-clks") != 2 * count)
+			return -EINVAL;
+		rc = of_property_read_u32_array(of_node, "agg-clks", pairs, 2 * count);
+		if (rc)
+			return rc;
+
+		for (i = 0; i < count; ++i) {
+			if (!pairs[2 * i])
+				continue;
+			if (pairs[2 * i] != 1 || !pairs[2 * i + 1] ||
+			    i != soc_info->src_clk_idx ||
+			    CAM_IS_BIT_SET(soc_info->shared_clk_mask, i))
+				return -EINVAL;
+
+			soc_info->aggregate_src_id = pairs[2 * i + 1];
+			CAM_SET_BIT(soc_info->shared_clk_mask, i);
+		}
 	}
 
 	/* scalable clk info parsing */
