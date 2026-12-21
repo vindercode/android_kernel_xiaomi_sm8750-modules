@@ -6,6 +6,8 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/gpio.h>
+#include <linux/of.h>
 #include <clocksource/arm_arch_timer.h>
 #include "cam_sensor_util.h"
 #include "cam_packet_util.h"
@@ -1413,12 +1415,29 @@ static int32_t cam_sensor_validate(void *ptr, size_t remain_buf)
 	return 0;
 }
 
+/* Ravelin's sensor packets place the third GPIO before VANA1. */
+static u32 cam_sensor_power_type(u32 type, bool ravelin)
+{
+	if (ravelin) {
+		if (type == 12)
+			return SENSOR_CUSTOM_GPIO3;
+		if (type == 13)
+			return SENSOR_VANA1;
+	} else if (type == SENSOR_CUSTOM_GPIO3) {
+		return SENSOR_SEQ_TYPE_MAX;
+	}
+
+	return type;
+}
+
 int32_t cam_sensor_update_power_settings(void *cmd_buf,
 	uint32_t cmd_length, struct cam_sensor_power_ctrl_t *power_info,
 	size_t cmd_buf_len)
 {
 	int32_t rc = 0, tot_size = 0, last_cmd_type = 0;
 	int32_t i = 0, pwr_up = 0, pwr_down = 0;
+	bool ravelin = of_machine_is_compatible("qcom,ravelin");
+	u32 type_count = ravelin ? SENSOR_SEQ_TYPE_MAX : SENSOR_CUSTOM_GPIO3;
 	struct cam_sensor_power_setting *pwr_settings;
 	void *ptr = NULL, *scr;
 	struct common_header *cmm_hdr = NULL;
@@ -1487,7 +1506,7 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 			power_info->power_setting_size += pwr_up_cmd->count;
 
 			if ((power_info->power_setting_size > MAX_POWER_CONFIG)
-				|| (pwr_up_cmd->count >= SENSOR_SEQ_TYPE_MAX)) {
+				|| (pwr_up_cmd->count >= type_count)) {
 				CAM_ERR(CAM_SENSOR_UTIL,
 				"pwr_up setting size %d, pwr_cmd->count: %d",
 					power_info->power_setting_size,
@@ -1504,7 +1523,9 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 
 			for (i = 0; i < pwr_up_cmd->count; i++, pwr_up++) {
 				power_info->power_setting[pwr_up].seq_type =
-				pwr_up_cmd->power_settings_flex[i].power_seq_type;
+					cam_sensor_power_type(
+						pwr_up_cmd->power_settings_flex[i].power_seq_type,
+						ravelin);
 				power_info->power_setting[pwr_up].config_val =
 				pwr_up_cmd->power_settings_flex[i].config_val_low;
 				power_info->power_setting[pwr_up].delay = 0;
@@ -1605,8 +1626,7 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 			power_info->power_down_setting_size += pwr_dwn_cmd->count;
 
 			if ((power_info->power_down_setting_size >
-				MAX_POWER_CONFIG) || (pwr_dwn_cmd->count >=
-				SENSOR_SEQ_TYPE_MAX)) {
+				MAX_POWER_CONFIG) || (pwr_dwn_cmd->count >= type_count)) {
 				CAM_ERR(CAM_SENSOR_UTIL,
 				"pwr_down_setting_size %d, pwr_cmd->count: %d",
 					power_info->power_down_setting_size,
@@ -1622,7 +1642,9 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 				pwr_settings =
 				&power_info->power_down_setting[pwr_down];
 				pwr_settings->seq_type =
-				pwr_dwn_cmd->power_settings_flex[i].power_seq_type;
+					cam_sensor_power_type(
+						pwr_dwn_cmd->power_settings_flex[i].power_seq_type,
+						ravelin);
 				pwr_settings->config_val =
 				pwr_dwn_cmd->power_settings_flex[i].config_val_low;
 				power_info->power_down_setting[pwr_down].delay = 0;
@@ -1989,6 +2011,19 @@ int cam_sensor_util_init_gpio_pin_tbl(
 			gpio_num_info->gpio_num[SENSOR_CUSTOM_GPIO1]);
 	}
 
+	rc = of_property_read_u32(of_node, "gpio-custom3", &val);
+	if (rc != -EINVAL) {
+		if (rc < 0)
+			goto free_gpio_info;
+		if (val >= gpio_array_size) {
+			rc = -EINVAL;
+			goto free_gpio_info;
+		}
+		gpio_num_info->gpio_num[SENSOR_CUSTOM_GPIO3] =
+			gconf->cam_gpio_common_tbl[val].gpio;
+		gpio_num_info->valid[SENSOR_CUSTOM_GPIO3] = 1;
+	}
+
 	rc = of_property_read_u32(of_node, "gpio-custom2", &val);
 	if (rc != -EINVAL) {
 		if (rc < 0) {
@@ -2271,6 +2306,22 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 				goto power_up_failed;
 			}
 			break;
+		case SENSOR_CUSTOM_GPIO3: {
+			struct gpio gpio = { 0 };
+
+			if (!gpio_num_info || !gpio_num_info->valid[SENSOR_CUSTOM_GPIO3]) {
+				rc = -EINVAL;
+				goto power_up_failed;
+			}
+			/* This rail is requested as an input until the power step. */
+			gpio.gpio = gpio_num_info->gpio_num[SENSOR_CUSTOM_GPIO3];
+			if (cam_res_mgr_util_check_if_gpio_is_shared(&gpio, 1))
+				break;
+			rc = gpio_direction_output(gpio.gpio, power_setting->config_val);
+			if (rc)
+				goto power_up_failed;
+			break;
+		}
 		case SENSOR_RESET:
 		case SENSOR_STANDBY:
 		case SENSOR_CUSTOM_GPIO1:
