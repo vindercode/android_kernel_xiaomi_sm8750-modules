@@ -1098,6 +1098,11 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 		return -EINVAL;
 	}
 
+	if (preamble_en && !csiphy_dev->ctrl_reg->csiphy_bist_reg) {
+		rc = -EOPNOTSUPP;
+		goto reset_settings;
+	}
+
 	csiphy_dev->preamble_enable = preamble_en;
 	lane_assign = csiphy_dev->csiphy_info[index].lane_assign;
 	lane_cnt = csiphy_dev->csiphy_info[index].lane_cnt;
