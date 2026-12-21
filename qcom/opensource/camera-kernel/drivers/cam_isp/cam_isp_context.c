@@ -5602,8 +5602,8 @@ static int __cam_isp_ctx_apply_req_in_activated_state(
 		goto end;
 	}
 
-
-	if (active_req) {
+	/* TFE dumps per-request registers in its CDM completion callback. */
+	if (active_req && ctx_isp->isp_device_type != CAM_TFE_DEVICE_TYPE) {
 		__cam_isp_ctx_trigger_reg_dump(CAM_HW_MGR_CMD_REG_DUMP_PER_REQ, ctx,
 			&active_req_isp->hw_update_data);
 		active_req_isp->is_reg_dump_triggered = true;
@@ -9946,11 +9946,9 @@ static int __cam_isp_ctx_apply_default_settings(
 		return __cam_isp_ctx_apply_req_in_epoch(ctx, apply);
 	}
 
-	/*
-	 * Attempt register dump in case of skip frame
-	 * and when per request reg dump is enabled.
-	 */
-	__cam_isp_ctx_handle_reg_dump(ctx);
+	/* Only the IFE manager accepts a per-request dump on frame skip. */
+	if (ctx_isp->isp_device_type != CAM_TFE_DEVICE_TYPE)
+		__cam_isp_ctx_handle_reg_dump(ctx);
 
 	/*
 	 * Call notify frame skip for static offline cases or
