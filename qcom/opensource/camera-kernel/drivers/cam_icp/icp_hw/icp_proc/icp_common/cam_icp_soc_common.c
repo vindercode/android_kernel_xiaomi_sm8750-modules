@@ -226,7 +226,7 @@ static int cam_icp_soc_dt_properties_get(struct cam_hw_soc_info *soc_info)
 	icp_soc_info->num_pid = num_pid;
 
 end:
-	return 0;
+	return rc;
 }
 
 int cam_icp_soc_resources_init(struct cam_hw_soc_info *soc_info,
