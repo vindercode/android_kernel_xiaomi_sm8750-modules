@@ -9573,6 +9573,7 @@ static int cam_icp_mgr_init_devs(struct device_node *np, struct cam_icp_hw_mgr *
 		}
 
 		dev_intf_data = platform_get_drvdata(pdev);
+		put_device(&pdev->dev);
 		if (!dev_intf_data) {
 			CAM_ERR(CAM_ICP, "[%s] invalid drvdata in ICP related devices",
 				hw_mgr->hw_mgr_name);
@@ -9598,12 +9599,17 @@ static int cam_icp_mgr_init_devs(struct device_node *np, struct cam_icp_hw_mgr *
 			goto free_devices;
 		}
 
-		num_hw = iface->hw_idx + 1;
+		num_hw = hw_dev_cnt[iface->hw_type];
 		for (j = 0; j < num_hw; j++) {
 			if (!devices[iface->hw_type][j]) {
 				devices[iface->hw_type][j] = iface;
 				break;
 			}
+		}
+
+		if (j == num_hw) {
+			rc = -EINVAL;
+			goto free_devices;
 		}
 
 		/* Stash all cam_hw_pid that linked to this ICP hw mgr */
@@ -9618,6 +9624,16 @@ static int cam_icp_mgr_init_devs(struct device_node *np, struct cam_icp_hw_mgr *
 		for (j = 0; j < dev_intf_data->num_pid; j++) {
 			hw_mgr->pid[hw_mgr->num_pid] = dev_intf_data->pid[j];
 			hw_mgr->num_pid++;
+		}
+	}
+
+	for (i = 0; i < CAM_ICP_HW_MAX; i++) {
+		for (j = 0; j < hw_dev_cnt[i]; j++) {
+			if (!devices[i][j]) {
+				CAM_ERR(CAM_ICP, "Missing processor or accelerator %d:%d", i, j);
+				rc = -ENODEV;
+				goto free_devices;
+			}
 		}
 	}
 
