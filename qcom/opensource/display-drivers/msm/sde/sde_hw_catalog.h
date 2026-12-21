@@ -2112,6 +2112,8 @@ struct sde_perf_cfg {
  * @max_mixer_blendstages       max layer mixer blend stages (z orders)
  * @max_cwb             max number of dcwb/cwb supported
  * @max_bw_upvote_threshold_ns bandwidth upvote threshold with cesta/rscc
+ * @ddr_count           number of DDR profiles in the device tree
+ * @ddr_list_index      active profile for pipe bandwidth and VBIF remapping
  * @vbif_qos_nlvl       number of vbif QoS priority levels
  * @qos_target_time_ns  normalized qos target time for line-based qos
  * @macrotile_mode      UBWC parameter for macro tile channel distribution
@@ -2246,6 +2248,8 @@ struct sde_mdss_cfg {
 	u32 max_bw_upvote_threshold_ns;
 
 	/* Configs */
+	u32 ddr_count;
+	u32 ddr_list_index;
 	u32 vbif_qos_nlvl;
 	u32 qos_target_time_ns;
 	u32 macrotile_mode;

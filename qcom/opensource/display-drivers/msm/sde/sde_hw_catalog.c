@@ -231,6 +231,7 @@ enum sde_prop {
 	MACROTILE_MODE,
 	UBWC_BW_CALC_VERSION,
 	PIPE_ORDER_VERSION,
+	SDE_DDR_TYPE,
 	SEC_SID_MASK,
 	BASE_LAYER,
 	TRUSTED_VM_ENV,
@@ -674,6 +675,7 @@ static struct sde_prop_type sde_prop[] = {
 			PROP_TYPE_U32},
 	{PIPE_ORDER_VERSION, "qcom,sde-pipe-order-version", false,
 			PROP_TYPE_U32},
+	{SDE_DDR_TYPE, "qcom,sde-ddr-type", false, PROP_TYPE_U32_ARRAY},
 	{SEC_SID_MASK, "qcom,sde-secure-sid-mask", false, PROP_TYPE_U32_ARRAY},
 	{BASE_LAYER, "qcom,sde-mixer-stage-base-layer", false, PROP_TYPE_BOOL},
 	{TRUSTED_VM_ENV, "qcom,sde-trusted-vm-env", false, PROP_TYPE_BOOL},
@@ -689,8 +691,8 @@ static struct sde_prop_type sde_prop[] = {
 };
 
 static struct sde_prop_type sde_perf_prop[] = {
-	{PERF_MAX_BW_LOW, "qcom,sde-max-bw-low-kbps", false, PROP_TYPE_U32},
-	{PERF_MAX_BW_HIGH, "qcom,sde-max-bw-high-kbps", false, PROP_TYPE_U32},
+	{PERF_MAX_BW_LOW, "qcom,sde-max-bw-low-kbps", false, PROP_TYPE_U32_ARRAY},
+	{PERF_MAX_BW_HIGH, "qcom,sde-max-bw-high-kbps", false, PROP_TYPE_U32_ARRAY},
 	{PERF_MIN_CORE_IB, "qcom,sde-min-core-ib-kbps", false, PROP_TYPE_U32},
 	{PERF_MIN_LLCC_IB, "qcom,sde-min-llcc-ib-kbps", false, PROP_TYPE_U32},
 	{PERF_MIN_DRAM_IB, "qcom,sde-min-dram-ib-kbps", false, PROP_TYPE_U32},
@@ -2029,6 +2031,11 @@ static void sde_sspp_set_features(struct sde_mdss_cfg *sde_cfg,
 	for (i = 0; i < sde_cfg->sspp_count; ++i) {
 		struct sde_sspp_cfg *sspp = sde_cfg->sspp + i;
 		struct sde_sspp_sub_blks *sblk = sspp->sblk;
+		u32 bw_index = i;
+
+		if (sde_cfg->ddr_count > 1 && props->counts[SSPP_MAX_PER_PIPE_BW] ==
+				sde_cfg->ddr_count * sde_cfg->sspp_count)
+			bw_index += sde_cfg->ddr_list_index * sde_cfg->sspp_count;
 
 		sblk->maxlinewidth = sde_cfg->max_sspp_linewidth;
 
@@ -2080,7 +2087,7 @@ static void sde_sspp_set_features(struct sde_mdss_cfg *sde_cfg,
 
 		if (props->exists[SSPP_MAX_PER_PIPE_BW])
 			sblk->max_per_pipe_bw = PROP_VALUE_ACCESS(props->values,
-					SSPP_MAX_PER_PIPE_BW, i);
+					SSPP_MAX_PER_PIPE_BW, bw_index);
 		else
 			sblk->max_per_pipe_bw = DEFAULT_MAX_PER_PIPE_BW;
 
@@ -4145,10 +4152,17 @@ static int _sde_vbif_populate_qos_parsing(struct sde_mdss_cfg *sde_cfg,
 
 	for (i = VBIF_RT_CLIENT; ((i < VBIF_MAX_CLIENT) && (prop_index < VBIF_PROP_MAX));
 						i++, prop_index++) {
-		vbif->qos_tbl[i].count = prop_count[prop_index];
-		SDE_DEBUG("qos_tbl[%d].count=%u\n", i, vbif->qos_tbl[i].count);
+		u32 offset = 0;
 
 		entries = 2 * sde_cfg->vbif_qos_nlvl;
+		vbif->qos_tbl[i].count = prop_count[prop_index];
+		if (sde_cfg->ddr_count > 1 && prop_count[prop_index] ==
+				entries * sde_cfg->ddr_count) {
+			offset = entries * sde_cfg->ddr_list_index;
+			vbif->qos_tbl[i].count = entries;
+		}
+		SDE_DEBUG("qos_tbl[%d].count=%u\n", i, vbif->qos_tbl[i].count);
+
 		if (vbif->qos_tbl[i].count == entries) {
 			vbif->qos_tbl[i].priority_lvl = kvcalloc(entries, sizeof(u32), GFP_KERNEL);
 			if (!vbif->qos_tbl[i].priority_lvl) {
@@ -4164,7 +4178,7 @@ static int _sde_vbif_populate_qos_parsing(struct sde_mdss_cfg *sde_cfg,
 
 		for (j = 0; j < vbif->qos_tbl[i].count; j++) {
 			vbif->qos_tbl[i].priority_lvl[j] =
-					PROP_VALUE_ACCESS(prop_value, prop_index, j);
+					PROP_VALUE_ACCESS(prop_value, prop_index, offset + j);
 			SDE_DEBUG("client:%d, prop:%d, lvl[%d]=%u\n", i, prop_index, j,
 					vbif->qos_tbl[i].priority_lvl[j]);
 		}
@@ -4455,6 +4469,18 @@ static void _sde_top_parse_dt_helper(struct sde_mdss_cfg *cfg,
 {
 	int i;
 	u32 ddr_type;
+
+	if (props->exists[SDE_DDR_TYPE]) {
+		int type = of_fdt_get_ddrtype();
+
+		cfg->ddr_count = props->counts[SDE_DDR_TYPE];
+		for (i = 0; i < cfg->ddr_count; i++) {
+			if (PROP_VALUE_ACCESS(props->values, SDE_DDR_TYPE, i) == type) {
+				cfg->ddr_list_index = i;
+				break;
+			}
+		}
+	}
 
 	cfg->max_sspp_linewidth = props->exists[SSPP_LINEWIDTH] ?
 			PROP_VALUE_ACCESS(props->values, SSPP_LINEWIDTH, 0) :
@@ -4871,6 +4897,22 @@ end:
 	return -ENOMEM;
 }
 
+/* Older SDE layouts supply pairs of DDR type and bandwidth. */
+static u32 sde_max_bw(const struct sde_prop_value *prop, int count, u32 fallback)
+{
+	int i, type;
+
+	if (count == 1)
+		return prop->value[0];
+
+	type = of_fdt_get_ddrtype();
+	for (i = 0; i + 1 < count; i += 2)
+		if (!prop->value[i] || prop->value[i] == type)
+			return prop->value[i + 1];
+
+	return fallback;
+}
+
 static void _sde_perf_parse_dt_cfg_populate(struct sde_mdss_cfg *cfg,
 		int *prop_count,
 		struct sde_prop_value *prop_value,
@@ -4878,11 +4920,13 @@ static void _sde_perf_parse_dt_cfg_populate(struct sde_mdss_cfg *cfg,
 {
 	cfg->perf.max_bw_low =
 			prop_exists[PERF_MAX_BW_LOW] ?
-			PROP_VALUE_ACCESS(prop_value, PERF_MAX_BW_LOW, 0) :
+			sde_max_bw(&prop_value[PERF_MAX_BW_LOW], prop_count[PERF_MAX_BW_LOW],
+					DEFAULT_MAX_BW_LOW) :
 			DEFAULT_MAX_BW_LOW;
 	cfg->perf.max_bw_high =
 			prop_exists[PERF_MAX_BW_HIGH] ?
-			PROP_VALUE_ACCESS(prop_value, PERF_MAX_BW_HIGH, 0) :
+			sde_max_bw(&prop_value[PERF_MAX_BW_HIGH], prop_count[PERF_MAX_BW_HIGH],
+					DEFAULT_MAX_BW_HIGH) :
 			DEFAULT_MAX_BW_HIGH;
 	cfg->perf.min_core_ib =
 			prop_exists[PERF_MIN_CORE_IB] ?
