@@ -3273,7 +3273,7 @@ static int cam_tfe_mgr_stop_hw(void *hw_mgr_priv, void *stop_hw_args)
 	ctx->last_submit_bl_cmd.bl_count = 0;
 	ctx->packet = NULL;
 end:
-	if (!stop_isp.is_internal_stop && !ctx->skip_reg_dump_buf_put) {
+	if (!stop_isp->is_internal_stop && !ctx->skip_reg_dump_buf_put) {
 		for (i = 0; i < ctx->num_reg_dump_buf; i++)
 			cam_mem_put_cpu_buf(ctx->reg_dump_buf_desc[i].mem_handle);
 		ctx->num_reg_dump_buf = 0;
