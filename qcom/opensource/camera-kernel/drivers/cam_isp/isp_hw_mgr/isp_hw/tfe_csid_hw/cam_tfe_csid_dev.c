@@ -55,7 +55,13 @@ static int cam_tfe_csid_component_bind(struct device *dev,
 	}
 
 	/* get tfe csid hw index */
-	of_property_read_u32(pdev->dev.of_node, "cell-index", &csid_dev_idx);
+	rc = of_property_read_u32(pdev->dev.of_node, "cell-index", &csid_dev_idx);
+	if (rc || csid_dev_idx >= CAM_TFE_CSID_HW_NUM_MAX) {
+		CAM_ERR(CAM_ISP, "Invalid TFE CSID cell-index");
+		rc = -EINVAL;
+		goto free_dev;
+	}
+
 	/* get tfe csid hw information */
 	match_dev = of_match_device(pdev->dev.driver->of_match_table,
 		&pdev->dev);
@@ -87,10 +93,7 @@ static int cam_tfe_csid_component_bind(struct device *dev,
 	CAM_DBG(CAM_ISP, "CSID:%d probe successful",
 		csid_hw_intf->hw_idx);
 
-	if (csid_hw_intf->hw_idx < CAM_TFE_CSID_HW_NUM_MAX)
-		cam_tfe_csid_hw_list[csid_hw_intf->hw_idx] = csid_hw_intf;
-	else
-		goto free_dev;
+	cam_tfe_csid_hw_list[csid_dev_idx] = csid_hw_intf;
 
 	CAM_GET_TIMESTAMP(ts_end);
 	CAM_GET_TIMESTAMP_DIFF_IN_MICRO(ts_start, ts_end, microsec);
@@ -128,6 +131,8 @@ void cam_tfe_csid_component_unbind(struct device *dev,
 	CAM_DBG(CAM_ISP, "CSID:%d remove",
 		csid_dev->hw_intf->hw_idx);
 
+	cam_tfe_csid_hw_list[csid_hw_intf->hw_idx] = NULL;
+	platform_set_drvdata(pdev, NULL);
 	cam_tfe_csid_hw_deinit(csid_dev);
 
 	/*release the csid device memory */
