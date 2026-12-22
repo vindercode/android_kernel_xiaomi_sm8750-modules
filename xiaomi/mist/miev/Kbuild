@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-FileCopyrightText: VinderCode
 obj-m += miev.o
 miev-y := midevice.o mievent.o
 ccflags-y += -DCONFIG_MIEV=1

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-FileCopyrightText: VinderCode
 obj-m += qts.o focaltech_fts.o goodix_ts.o
 
 ccflags-y += -DTOUCH_DLKM_ENABLE -DCONFIG_MSM_TOUCH -DCONFIG_QTS_ENABLE
