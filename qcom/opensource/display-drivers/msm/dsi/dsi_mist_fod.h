@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-FileCopyrightText: The LineageOS Project */
 /*
  * Copyright (c) 2026 VinderCode
  */

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
+// SPDX-FileCopyrightText: The LineageOS Project
 /*
  * Mist panel and fingerprint interfaces adapted from Xiaomi mi_disp_file,
  * mi_disp_feature, mi_disp_lhbm, mi_disp_sysfs and mi_dsi_display.
